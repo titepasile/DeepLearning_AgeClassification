@@ -1,4 +1,4 @@
-# MRI data (large, not for git)
+# MRI data 
 data/img/
 *.nii
 *.nii.gz
@@ -15,3 +15,5 @@ checkpoints/
 runs/
 *.pt
 *.pth
+
+data/img/*
