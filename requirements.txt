@@ -1,0 +1,11 @@
+# torch is intentionally not listed: Colab ships its own CUDA build,
+# locally install it from pytorch.org for your CUDA version.
+numpy==2.5.5
+pandas==3.1.1
+openpyxl==3.1.5
+nibabel==5.5.0
+matplotlib==3.11.2
+
+# Running notebooks locally
+ipykernel==7.4.0
+nbconvert==7.17.2
