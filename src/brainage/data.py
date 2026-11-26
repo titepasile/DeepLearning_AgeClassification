@@ -1,10 +1,13 @@
 """Load the IXI label table, index the T1 scans and join them into one subject table.
 
-The cleaning rules follow the project specification:
+The label table is produced by ``data/dataset/clean.py`` (raw IXI.xls ->
+data/dataset_clean.xlsx), which already removes rows without age and resolves
+duplicate IDs. The same rules are repeated here as a safety net, so this module
+also works on an uncleaned table:
 
 * A subject needs a scan and a label row (joined on the IXI ID).
 * Duplicate label rows are merged when they agree on age and sex; the row with
-  real metadata (non-zero height/weight) is kept.
+  the most filled-in metadata is kept.
 * Duplicates that disagree on age (> 0.1 years) or sex are dropped, because we
   cannot know which label is true.
 * Rows without an age are dropped.
@@ -85,7 +88,7 @@ def index_scans(img_dir: Path | str) -> pd.DataFrame:
 
 def load_labels(xlsx_path: Path | str) -> pd.DataFrame:
     """Read the label table and give the columns we use short names."""
-    labels = pd.read_excel(xlsx_path)
+    labels = pd.read_excel(xlsx_path, sheet_name=0, engine="openpyxl")
     labels = labels.dropna(subset=[COL_ID]).copy()
     labels[COL_ID] = labels[COL_ID].astype(int)
     return labels.rename(columns={COL_ID: "ixi_id", COL_SEX: "sex_id", COL_AGE: "age"})
