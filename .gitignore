@@ -1,10 +1,12 @@
 # MRI data 
 data/img/
+data/cache/
+data/*.zip
 *.nii
 *.nii.gz
 
 # Python
-__pycache__/
+__pycache__
 *.pyc
 .venv/
 venv/
