@@ -15,6 +15,7 @@ venv/
 # Model outputs
 checkpoints/
 runs/
+runs_smoke/
 *.pt
 *.pth
 

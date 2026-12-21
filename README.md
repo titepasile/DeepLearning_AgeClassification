@@ -210,12 +210,14 @@ DeepLearning_AgeClassification/
 │   ├── 01_dataset_analysis.ipynb             Bewertungspunkt 1
 │   ├── 02_preprocessing_and_split.ipynb      Bewertungspunkt 2
 │   ├── 03_augmentation_metrics_loss.ipynb    Bewertungspunkte 3–7, Pre-flight
-│   └── 04_train_colab.ipynb                  Training in Colab, Lernkurven, Out-of-Fold, Test
+│   ├── 04_train_colab.ipynb                  Training in Colab, Lernkurven, Out-of-Fold, Test
+│   └── BrainAge_Handin.ipynb                 Abgabe: alles in einem Notebook (Code + Journal, Punkte 1–11)
 ├── reports/figures/              alle Abbildungen der Notebooks (PNG)
 ├── runs/                         Checkpoints und Verläufe der Trainingsläufe (nicht im Repo)
 ├── scripts/
 │   ├── prepare_data.py           Split + Vorlage + Cache erzeugen
-│   ├── pack_cache.py             Cache als ZIP für Google Drive verpacken
+│   ├── pack_cache.py             Cache, Tabellen und 3 Beispielscans als ZIP für Google Drive
+│   ├── build_handin_notebook.py  baut BrainAge_Handin.ipynb aus den Modulen in src/
 │   └── train.py                  Trainingsläufe von der Kommandozeile
 ├── src/brainage/
 │   ├── data.py                   Scans indexieren, mit Labels verknüpfen
@@ -227,7 +229,8 @@ DeepLearning_AgeClassification/
 │   ├── losses.py                 AgeSexLoss
 │   ├── metrics.py                Metriken pro Gesamt und Untergruppe
 │   ├── train.py                  Trainingsloop: AMP, Early Stopping, Checkpoints, Fortsetzen
-│   └── evaluate.py               Out-of-Fold, Bias-Korrektur, Test-Ensemble
+│   ├── evaluate.py               Out-of-Fold, Bias-Korrektur, Test-Ensemble
+│   └── analysis.py               Fehleranalyse (pro Gruppe, Spital-Check) und Grad-CAM
 └── requirements.txt
 ```
 
@@ -264,6 +267,19 @@ python scripts/train.py --name B0_seed42 --folds 0 --epochs 60
 ```
 
 Alle Felder von `TrainConfig` sind als Optionen verfügbar (z. B. `--model sfcn`, `--no-pretrained`, `--lr`, `--aug-strength`, `--seed`, `--max-minutes`). Fertige Folds werden übersprungen, abgebrochene setzen bei `last.pt` fort.
+
+### Abgabe-Notebook (`notebooks/BrainAge_Handin.ipynb`)
+
+Ein eigenständiges Colab-Notebook mit dem gesamten Code (aus den Modulen in `src/brainage/` übernommen, kein Repo-Klon und kein Token nötig) und dem Experimentierjournal, gegliedert nach den 11 Bewertungspunkten.
+
+1. `brainage_cache.zip` (von `scripts/pack_cache.py`) in den geteilten Drive-Ordner legen; alle Teammitglieder setzen eine Verknüpfung in «Meine Ablage».
+2. Notebook in Colab mit T4-GPU öffnen, in der ersten Zelle `ROLE` setzen und alles ausführen:
+   - `A`: ResNet-18 mit MedicalNet, 5 Folds (finales Modell, Punkte 6 + 8)
+   - `B`: eigenes SFCN-artiges Modell, 5 Folds (Punkt 7)
+   - `C`: Parameterstudien auf Fold 0 (Punkt 9)
+3. Alle Läufe landen im gemeinsamen `runs/`-Ordner; die Abschnitte 8–11 werten alles aus, was dort liegt. `RUN_TEST = True` genau einmal am Schluss.
+
+Nach Änderungen an einem Modul: `python scripts/build_handin_notebook.py` baut das Notebook neu.
 
 ### Google Colab
 

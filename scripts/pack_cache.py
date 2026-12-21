@@ -1,11 +1,17 @@
-"""Pack the preprocessed cache and subjects.csv into one archive for Google Drive.
+"""Pack everything the Colab notebook needs into one archive for Google Drive.
 
     python scripts/pack_cache.py            # -> data/brainage_cache.zip (~1.1 GB)
 
-Upload the zip to the shared Drive folder. The Colab notebook copies it to the
-fast local disk (/content) and unpacks it there, so training never reads 561 small
-files over the slow Drive connection. Stored without compression: float16 MRI
-volumes barely compress, and unpacking stays fast.
+Contents (paths inside the zip, unpacked to /content/data in Colab):
+
+    subjects.csv               561 subjects with split
+    dataset_clean.xlsx         clean label table + cleaning_log
+    dataset/IXI.xls            raw label table (to re-run the cleaning step)
+    cache/*.npy                preprocessed volumes + registration template
+    samples/*.nii.gz           three raw scans (one per site) for the preprocessing demo
+
+Stored without compression: float16 MRI volumes barely compress, and unpacking
+stays fast. Upload the zip to the shared Drive folder.
 """
 
 from __future__ import annotations
@@ -15,19 +21,26 @@ import zipfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+SAMPLE_SCANS = ["IXI172-Guys-0982-T1.nii.gz", "IXI095-HH-1390-T1.nii.gz", "IXI462-IOP-1042-T1.nii.gz"]
 
 
 def main() -> None:
     data = REPO_ROOT / "data"
     target = data / "brainage_cache.zip"
-    files = [data / "subjects.csv", *sorted((data / "cache").glob("*.npy"))]
-    missing = [f for f in files[:2] if not f.exists()]
-    if missing:
-        sys.exit(f"Missing {missing}: run scripts/prepare_data.py first")
+    entries = [
+        (data / "subjects.csv", "subjects.csv"),
+        (data / "dataset_clean.xlsx", "dataset_clean.xlsx"),
+        (data / "dataset" / "IXI.xls", "dataset/IXI.xls"),
+        *[(p, f"cache/{p.name}") for p in sorted((data / "cache").glob("*.npy"))],
+        *[(data / "img" / "IXI-T1" / name, f"samples/{name}") for name in SAMPLE_SCANS],
+    ]
+    missing = [str(src) for src, _ in entries if not src.exists()]
+    if missing or not any(arc.startswith("cache/IXI") for _, arc in entries):
+        sys.exit(f"Missing files (run scripts/prepare_data.py first): {missing[:5]}")
     with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_STORED) as zf:
-        for path in files:
-            zf.write(path, arcname=path.relative_to(data).as_posix())
-    print(f"{len(files)} files -> {target} ({target.stat().st_size / 1e9:.2f} GB)")
+        for src, arc in entries:
+            zf.write(src, arcname=arc)
+    print(f"{len(entries)} files -> {target} ({target.stat().st_size / 1e9:.2f} GB)")
 
 
 if __name__ == "__main__":
