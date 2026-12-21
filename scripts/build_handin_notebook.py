@@ -107,7 +107,7 @@ MAX_MINUTES = 200   # stop training cleanly before the Colab session ends; re-ru
 RUN_TEST = False    # True only ONCE, at the very end: final evaluation on the test set
 SMOKE_TEST = False  # True: tiny runs (2 epochs, 16 subjects) to check that every cell works
 
-DRIVE_DIR = "/content/drive/MyDrive/DeepLearning_AgeClassification"  # shared folder
+DRIVE_DIR = "/content/drive/MyDrive/DeepLearning_AgeClassification"  # shared folder (shortcut in My Drive)
 ''')
 
 code(r'''
@@ -121,7 +121,7 @@ IN_COLAB = "google.colab" in sys.modules
 if IN_COLAB:
     from google.colab import drive
 
-    drive.mount("/content/drive")
+    drive.mount("/content/drive", force_remount=True)  # sees files and shortcuts added after an earlier mount
     get_ipython().run_line_magic("pip", "install -q monai SimpleITK nibabel python-calamine")
     DATA_ROOT = Path("/content/data")  # fast local disk; the zip is unpacked once per session
     if not (DATA_ROOT / "subjects.csv").exists():

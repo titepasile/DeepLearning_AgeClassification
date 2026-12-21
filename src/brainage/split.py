@@ -72,5 +72,6 @@ def split_summary(subjects: pd.DataFrame) -> pd.DataFrame:
         pct_female=("sex", lambda s: 100 * (s == "female").mean()),
     )
     for column in ("age_group", "site"):
-        summary = summary.join(pd.crosstab(subjects["split"], subjects[column]))
+        # astype(str): joining categorical column labels fails in older pandas (e.g. on Colab)
+        summary = summary.join(pd.crosstab(subjects["split"], subjects[column].astype(str)))
     return summary
