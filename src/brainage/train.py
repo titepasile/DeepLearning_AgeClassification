@@ -55,6 +55,7 @@ class TrainConfig:
     sex_weight: float = 0.5
     dropout: float = 0.3
     aug_strength: float = 1.0
+    gpu_augment: bool = True  # augment on the GPU (much faster than Colab's 2 CPU cores)
     balanced: bool = True
     patience: int = 25  # early stopping: epochs without improvement
     min_epochs: int = 30  # never stop before this epoch
@@ -155,8 +156,13 @@ def train_fold(
     set_determinism(seed=cfg.seed)
     torch.backends.cudnn.benchmark = True  # fixed input size: let cuDNN pick the fastest kernels
 
+    # Augmentation on the GPU when there is one: on Colab's 2 CPU cores, augmenting a
+    # 1-million-voxel volume per sample made one epoch take minutes.
+    augment_on_gpu = cfg.gpu_augment and device.type == "cuda"
+    augment = train_transforms(cfg.aug_strength)
+    augment.set_random_state(seed=cfg.seed)
     train_loader, val_loader, scaler = make_loaders(
-        subjects, cfg.fold, cache_dir, train_transforms(cfg.aug_strength), batch_size=cfg.batch_size,
+        subjects, cfg.fold, cache_dir, None if augment_on_gpu else augment, batch_size=cfg.batch_size,
         num_workers=cfg.num_workers, balanced=cfg.balanced, seed=cfg.seed, limit=cfg.limit,
     )
     val_subjects = val_loader.dataset.subjects
@@ -171,7 +177,8 @@ def train_fold(
     start_epoch, best, history = 0, math.inf, []
     last_path = out / "last.pt"
     if resume and last_path.exists():
-        state = torch.load(last_path, map_location=device, weights_only=False)
+        # map to CPU: RNG states must stay CPU tensors; model and optimizer move themselves to the GPU
+        state = torch.load(last_path, map_location="cpu", weights_only=False)
         model.load_state_dict(state["model"])
         optimizer.load_state_dict(state["optimizer"])
         scheduler.load_state_dict(state["scheduler"])
@@ -195,6 +202,11 @@ def train_fold(
         optimizer.zero_grad(set_to_none=True)
         for step, batch in enumerate(train_loader):
             image = batch["image"].to(device, non_blocking=True)
+            if augment_on_gpu:
+                with torch.no_grad():
+                    image = torch.stack([augment(img) for img in image])
+                if hasattr(image, "as_tensor"):  # MONAI MetaTensor -> plain tensor
+                    image = image.as_tensor()
             age_t = scaler.transform(batch["age"]).to(device)
             sex_t = batch["sex"].to(device)
             with torch.autocast(device_type=device.type, enabled=use_amp):

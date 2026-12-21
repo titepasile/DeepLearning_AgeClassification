@@ -74,7 +74,7 @@ def fit_bias_correction(oof: pd.DataFrame) -> BiasCorrection:
 
 
 def load_fold_model(run_dir: Path | str, fold: int, device: torch.device):
-    state = torch.load(Path(run_dir) / f"fold{fold}" / "best.pt", map_location=device, weights_only=False)
+    state = torch.load(Path(run_dir) / f"fold{fold}" / "best.pt", map_location="cpu", weights_only=False)
     cfg = TrainConfig(**{**state["config"], "pretrained": False})  # weights come from the checkpoint
     model = build_model(cfg).to(device)
     model.load_state_dict(state["model"])

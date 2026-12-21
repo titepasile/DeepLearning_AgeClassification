@@ -498,8 +498,8 @@ if SMOKE_TEST:  # tiny runs that only check that every cell works
 
 def config_for(name, fold):
     cfg, _ = EXPERIMENTS[name]
-    workers = 0 if (SMOKE_TEST or not IN_COLAB) else 2
-    return TrainConfig(name=name, fold=fold, max_minutes=MAX_MINUTES, num_workers=workers, **cfg)
+    # Augmentation runs on the GPU, so loading needs no worker processes (and cannot hang in them).
+    return TrainConfig(name=name, fold=fold, max_minutes=MAX_MINUTES, num_workers=0, gpu_augment=True, **cfg)
 ''')
 
 code(r'''

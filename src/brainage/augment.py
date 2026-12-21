@@ -52,6 +52,8 @@ def _air_back(x):
 
 
 def _as_float32(x):
+    if hasattr(x, "as_tensor"):  # MONAI MetaTensor -> plain tensor (same device)
+        x = x.as_tensor()
     return torch.as_tensor(x, dtype=torch.float32)
 
 
