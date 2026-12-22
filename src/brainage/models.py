@@ -84,3 +84,33 @@ class SFCNAgeSex(nn.Module):
 
 def count_parameters(model: nn.Module) -> int:
     return sum(p.numel() for p in model.parameters() if p.requires_grad)
+
+
+def layer_table(model: nn.Module, input_shape=(1, 1, 96, 120, 88)) -> list[dict]:
+    """Output shape and parameters of every main block, for the architecture tables."""
+    parts = list(model.backbone.named_children()) if hasattr(model, "backbone") else []
+    if hasattr(model, "features"):  # own model: group conv, BN, pool, ReLU into one block
+        layers = list(model.features)
+        parts, block, i = [], 1, 0
+        while i < len(layers):
+            if isinstance(layers[i], nn.Conv3d):
+                end = i + 4 if i + 3 < len(layers) and isinstance(layers[i + 2], nn.MaxPool3d) else i + 3
+                kind = "block" if end == i + 4 else "1x1 conv"
+                name = f"block {block}" if kind == "block" else "1x1 conv + BN + ReLU"
+                parts.append((name, nn.Sequential(*layers[i:end])))
+                block += kind == "block"
+                i = end
+            else:
+                parts.append((type(layers[i]).__name__, layers[i]))
+                i += 1
+    rows, x = [], torch.zeros(input_shape)
+    model.eval()
+    with torch.no_grad():
+        for name, layer in parts:
+            x = layer(x)
+            rows.append({"layer": name, "output shape": tuple(x.shape[1:]),
+                         "parameters": sum(p.numel() for p in layer.parameters())})
+    rows.append({"layer": "heads (dropout, 2 x linear)", "output shape": "age, sex logit",
+                 "parameters": sum(p.numel() for p in model.heads.parameters())})
+    return rows
+

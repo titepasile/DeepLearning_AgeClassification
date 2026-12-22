@@ -44,6 +44,7 @@ class TrainConfig:
     name: str = "resnet18_medicalnet"
     model: str = "resnet18"  # "resnet18" (grading point 6) or "sfcn" (grading point 7)
     pretrained: bool = True  # MedicalNet weights; only for resnet18
+    channels: tuple[int, ...] = (32, 64, 128, 256, 256)  # own model only: one entry per block (width and depth)
     fold: int = 0
     epochs: int = 100
     batch_size: int = 8
@@ -74,7 +75,7 @@ def build_model(cfg: TrainConfig) -> torch.nn.Module:
     if cfg.model == "resnet18":
         return resnet18_age_sex(pretrained=cfg.pretrained, dropout=cfg.dropout)
     if cfg.model == "sfcn":
-        return SFCNAgeSex(dropout=cfg.dropout)
+        return SFCNAgeSex(channels=tuple(cfg.channels), dropout=cfg.dropout)
     raise ValueError(f"Unknown model {cfg.model!r}")
 
 

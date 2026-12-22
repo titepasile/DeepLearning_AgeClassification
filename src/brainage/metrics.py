@@ -8,9 +8,13 @@ Age (regression, W03):
 * Mean error (predicted - true) per age group: shows the pull toward the mean age
   (old subjects predicted too young, young ones too old).
 
-Sex (binary classification, W03):
-* Balanced accuracy (mean of sensitivity and specificity), accuracy, ROC-AUC
-  (threshold-independent).
+Sex (binary classification, W03), "female" is the positive class:
+* Sensitivity = share of women recognised as women, specificity = share of men
+  recognised as men. For our goal both mistakes are equally bad (no sex is more
+  important), so we want both to be high and not just one of them.
+* Balanced accuracy = mean of sensitivity and specificity. Unlike plain accuracy it
+  does not look good just because one sex is more common (55 % women).
+* Accuracy, and ROC-AUC, which does not depend on the 0.5 threshold.
 
 Fairness / subgroups (W07, "inklusives Testen und Berichten"):
 * Every metric is also reported per site, per sex and per age group.
@@ -45,9 +49,12 @@ def sex_metrics(df: pd.DataFrame, threshold: float = 0.5) -> dict[str, float]:
     y_true = (df["sex"] == "female").astype(int)
     y_pred = (df["sex_prob"] >= threshold).astype(int)
     auc = roc_auc_score(y_true, df["sex_prob"]) if y_true.nunique() == 2 else np.nan
+    women, men = y_true == 1, y_true == 0
     return {
         "accuracy": (y_true == y_pred).mean(),
         "balanced accuracy": balanced_accuracy_score(y_true, y_pred),
+        "sensitivity": (y_pred[women] == 1).mean() if women.any() else np.nan,
+        "specificity": (y_pred[men] == 0).mean() if men.any() else np.nan,
         "ROC-AUC": auc,
     }
 
