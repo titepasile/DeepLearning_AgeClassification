@@ -2,7 +2,9 @@
 
 Vorhersage von **Alter** (Regression) und **Geschlecht** (binäre Klassifikation) aus 3D-T1-MRT-Aufnahmen des Gehirns mit einem 3D-CNN in PyTorch und MONAI. Projekt im Modul Deep Learning (BSc Business AI, FHNW, HS 2026); Abgabe als Colab-Notebook mit Experimentierjournal.
 
-**Stand (9.12.2026):** Alles vor dem Training ist implementiert: Datenaufbereitung, Split, Vorverarbeitung, Augmentation, Metriken, Loss, Modelle, Trainingsloop (Early Stopping, Checkpoints, Fortsetzen nach Abbruch) und Auswertung. Dokumentiert in den Notebooks 01–03; trainiert wird mit Notebook 04 in Colab nach dem Trainingsplan (siehe [Stand und nächste Schritte](#stand-und-nächste-schritte)).
+**Team:** Vanessa, Melissa und Elisa
+
+**Stand (22.12.2026):** Das Projekt ist fertig. Alle Modelle sind trainiert, das Testset wurde einmal ausgewertet, und das Abgabe-Notebook `notebooks/BrainAge_Handin.ipynb` enthält den ganzen Code und unser Experimentierjournal zu allen 11 Punkten des Bewertungsrasters. Die wichtigsten Ergebnisse stehen unten unter [Ergebnisse](#ergebnisse).
 
 ---
 
@@ -15,7 +17,7 @@ Vorhersage von **Alter** (Regression) und **Geschlecht** (binäre Klassifikation
 5. [Projektstruktur](#projektstruktur)
 6. [Setup und Ausführung](#setup-und-ausführung)
 7. [Bezug zum Bewertungsraster](#bezug-zum-bewertungsraster)
-8. [Stand und nächste Schritte](#stand-und-nächste-schritte)
+8. [Ergebnisse](#ergebnisse)
 9. [Quellen](#quellen)
 
 ---
@@ -165,7 +167,7 @@ Beide Netze haben dieselben zwei Köpfe: Dropout → `Linear(→1)` fürs Alter 
 | Aufgabe | Metriken |
 |---|---|
 | Alter | **altersgruppen-balancierter MAE** (Hauptmetrik: Mittel der sechs Gruppen-MAEs), MAE, RMSE, Pearson r, mittlerer Fehler pro Altersgruppe (zeigt den Zug zum Mittelwert) |
-| Geschlecht | balanced Accuracy, Accuracy, ROC-AUC (positive Klasse: weiblich) |
+| Geschlecht | Sensitivität (Frauen als Frauen erkannt) und Spezifität (Männer als Männer erkannt), balanced Accuracy (Mittel der beiden), Accuracy, ROC-AUC; positive Klasse: weiblich. Beide Fehler sind für uns gleich schlimm, deshalb wollen wir beide Werte hoch |
 | Untergruppen | alle Metriken zusätzlich pro Spital, Geschlecht und Altersgruppe |
 
 Triviale Baselines auf den 5 Validierungs-Folds, die jedes Modell klar schlagen muss:
@@ -185,7 +187,7 @@ Der konstante Alters-Tipp liegt bei 40–49-Jährigen nur ~4 Jahre daneben, bei 
 | Schedule | 5 Epochen Warm-up, dann Cosine Decay auf 1 % |
 | Epochen | max. 100; Early Stopping mit Patience 25, frühestens ab Epoche 30 |
 | Modellauswahl | beste Validierungs-Epoche nach altersgruppen-balanciertem MAE |
-| Batch | 8 (oder 4 mit Gradient Accumulation 2), Mixed Precision auf der GPU |
+| Batch | 8 (in der Parameterstudie zusätzlich 4 und 16), Mixed Precision auf der GPU |
 | Seeds | Split-Seed 42 fest; Trainings-Seed 42, zusätzlich 43/44 zur Messung der Streuung |
 
 Jede Fold schreibt nach `runs/<name>/fold<k>/`: `config.json`, `history.csv` (eine Zeile pro Epoche), `best.pt`, `last.pt` (kompletter Zustand inkl. Optimierer und Zufallsgeneratoren, damit ein abgebrochener Colab-Lauf weiterläuft) und `val_predictions.csv`. Modelle werden auf den **Out-of-Fold-Vorhersagen** verglichen (jede Entwicklungsperson genau einmal von einem Modell vorhergesagt, das sie nicht gesehen hat). Am Schluss sagt ein Ensemble der fünf Fold-Modelle das Testset einmalig vorher, mit und ohne lineare Bias-Korrektur (gegen den Zug zum Durchschnittsalter, angepasst nur auf den Out-of-Fold-Daten).
@@ -273,10 +275,12 @@ Alle Felder von `TrainConfig` sind als Optionen verfügbar (z. B. `--model sfcn`
 Ein eigenständiges Colab-Notebook mit dem gesamten Code (aus den Modulen in `src/brainage/` übernommen, kein Repo-Klon und kein Token nötig) und dem Experimentierjournal, gegliedert nach den 11 Bewertungspunkten.
 
 1. `brainage_cache.zip` (von `scripts/pack_cache.py`) in den geteilten Drive-Ordner legen; alle Teammitglieder setzen eine Verknüpfung in «Meine Ablage».
-2. Notebook in Colab mit T4-GPU öffnen, in der ersten Zelle `ROLE` setzen und alles ausführen:
-   - `A`: ResNet-18 mit MedicalNet, 5 Folds (finales Modell, Punkte 6 + 8)
-   - `B`: eigenes SFCN-artiges Modell, 5 Folds (Punkt 7)
-   - `C`: Parameterstudien auf Fold 0 (Punkt 9)
+2. Notebook in Colab mit GPU öffnen (T4 reicht, A100 ist schneller), in der ersten Zelle `ROLE` setzen und alles ausführen:
+   - `A`: ResNet-18 mit MedicalNet, 5 Folds (Punkte 6 + 8)
+   - `B`: eigenes SFCN-artiges Modell, 5 Folds (Punkte 7 + 8)
+   - `C`: Parameterstudien auf Fold 0 (Transfer Learning, Lernrate, Augmentation, Seed; Punkt 9)
+   - `D`: Batchgrösse 4 und 16 sowie Breite und Tiefe des eigenen Modells auf Fold 0 (Punkte 7 + 9)
+   - `NONE`: nichts trainieren, nur die Auswertung zeigen
 3. Alle Läufe landen im gemeinsamen `runs/`-Ordner; die Abschnitte 8–11 werten alles aus, was dort liegt. `RUN_TEST = True` genau einmal am Schluss.
 
 Nach Änderungen an einem Modul: `python scripts/build_handin_notebook.py` baut das Notebook neu.
@@ -293,39 +297,79 @@ Das Repo ist privat: Zum Klonen in Colab braucht es ein GitHub-Token, alternativ
 
 ### Externe Tools
 
-- [ITK-SNAP](https://www.itksnap.org/pmwiki/pmwiki.php): 3D-Visualisierung und manuelle Kontrolle der MRT-Volumen.
+- [ITK-SNAP](https://www.itksnap.org/pmwiki/pmwiki.php): 3D-Viewer für MRT-Volumen. Damit haben wir die Scans nicht angeschaut. Zu Beginn haben wir aber die Daten von Hand geprüft: Wir haben die IDs in der Excel-Tabelle mit den Bilddateien verglichen (gehört jede ID zu einem Bild?) und nach Duplikaten gesucht.
 - [MONAI](https://github.com/Project-MONAI/MONAI): Laden und Transformieren medizinischer 3D-Bilder.
 - [SimpleITK](https://simpleitk.org/): rigide Registrierung.
 
 ## Bezug zum Bewertungsraster
 
-| Nr. | Punkt | Umsetzung | Stand |
+Alle Punkte sind im Abgabe-Notebook umgesetzt, jeweils mit Code, Ausgabe und Journal-Eintrag.
+
+| Nr. | Punkt | Was wir gemacht haben | Notebook |
 |---|---|---|---|
-| 1 | Datensatzanalyse | Notebook 01 | erledigt |
-| 2 | Datenaufbereitung und Splitting | `clean.py`, `split.py`, `preprocess.py`, Notebook 02 | erledigt |
-| 3 | Wahl der Metriken | `metrics.py`, Notebook 03 | erledigt |
-| 4 | Data-Augmentation-Strategie | `augment.py`, Notebook 03 | erledigt |
-| 5 | Wahl der Lossfunktion | `losses.py`, Notebook 03 | erledigt |
-| 6 | Modellwahl / Baseline | 3D-ResNet-18 (MedicalNet) in `models.py`; triviale Baselines berechnet | bereit, Training offen |
-| 7 | Eigenes Modell-Design | SFCN-artiges CNN in `models.py` | bereit, Training offen |
-| 8 | Performanceanalyse und Vergleich | Lernkurven und Out-of-Fold-Vergleich in Notebook 04, `evaluate.py` | bereit, Training offen |
-| 9 | Parameterstudien | Phase 2 des Trainingsplans; alle Parameter als Optionen von `scripts/train.py` | bereit, Training offen |
-| 10 | Fehleranalyse | Metriken pro Spital, Geschlecht, Altersgruppe; Bias-Korrektur | bereit, Training offen |
-| 11 | Bonus: Explainability | z. B. Grad-CAM / Saliency Maps | offen |
+| 1 | Datensatzanalyse | Verteilung nach Alter, Geschlecht und Spital, Grafiken, 8 Befunde mit Konsequenz | Abschnitt 1 |
+| 2 | Datenaufbereitung und Splitting | Bereinigung der Labels, Vorverarbeitung, stratifizierter Split (Altersgruppe × Geschlecht × Spital), balancierter Sampler | Abschnitt 2 |
+| 3 | Wahl der Metriken | balancierter MAE fürs Alter; Sensitivität, Spezifität, balanced Accuracy und AUC fürs Geschlecht; triviale Baselines | Abschnitt 3 |
+| 4 | Data-Augmentation-Strategie | geometrisch + fotometrisch, auf der GPU; Wirkung in Studie P3 gemessen | Abschnitt 4 |
+| 5 | Wahl der Lossfunktion | L1 + 0.5 · BCEWithLogits, mit Begründung und Beispiel | Abschnitt 5 |
+| 6 | Modellwahl / Baseline | 3D-ResNet-18 mit MedicalNet-Gewichten (Transfer Learning), Architekturtabelle | Abschnitt 6/7 |
+| 7 | Eigenes Modell-Design | SFCN-artiges CNN, selbst gebaut, Architekturtabelle; Breite und Tiefe getestet (S1, S2) | Abschnitte 6/7 und 9.2 |
+| 8 | Performanceanalyse und Vergleich | Out-of-Fold-Vergleich, Lernkurven, Konfusionsmatrix und ROC-Kurve, gepaarter Test | Abschnitt 8 |
+| 9 | Parameterstudien | Transfer Learning, Lernrate, Augmentation, Seed (Rauschniveau), Batchgrösse, Breite/Tiefe | Abschnitt 9 |
+| 10 | Fehleranalyse | Fehler pro Altersgruppe, Spital, Geschlecht; grösste Fehler mit Bildern; falsch klassifiziertes Geschlecht; Kopfgrössen-Baseline; Bias-Korrektur | Abschnitt 10 |
+| 11 | Bonus: Explainability | Grad-CAM für Alter und Geschlecht | Abschnitt 11 |
 
-## Stand und nächste Schritte
+## Ergebnisse
 
-Trainiert wird nach dem Trainingsplan (Team-Doc), in Colab auf einer T4, verteilt auf die drei Colab-Konten des Teams (~26 GPU-Stunden). Auf einer Laptop-CPU dauert ein ResNet-18-Schritt mit 8 Scans rund 10 s, das ist für echtes Training nicht praktikabel.
+Alle Werte stammen aus dem Abgabe-Notebook. Verglichen haben wir die Modelle auf den Out-of-Fold-Vorhersagen (448 Personen); das Testset (113 Personen) haben wir nur einmal ganz am Schluss ausgewertet.
 
-| Phase | Datum | Inhalt |
+**Modellvergleich (Out-of-Fold, 448 Personen)**
+
+| | ResNet-18 (MedicalNet) | eigenes SFCN-Modell |
 |---|---|---|
-| 0 | 9.12. | Setup-Check in Colab, Sekunden pro Epoche messen |
-| 1 | 10.12. | Baseline B0 (ResNet-18 + MedicalNet) auf Fold 0 mit Seeds 42/43/44 → Rauschniveau |
-| 2 | 10.–13.12. | Parameterstudien auf Fold 0, ein Faktor pro Lauf (Transfer Learning, Lernrate, Augmentation, Sampling, Sex-Gewicht, Batchgrösse) |
-| 3 | 11.–13.12. | eigenes SFCN-artiges Modell auf Fold 0 |
-| 4 | 13.–15.12. | finale 5-Fold-Läufe beider Modelle, Vergleich auf Out-of-Fold-Vorhersagen |
-| 5 | 16.12. | einmalige Testauswertung, Fehleranalyse, optional Grad-CAM |
-| – | 17.–18.12. | Experimentierjournal im Abgabe-Notebook, Abgabe |
+| balancierter MAE | 6.58 J. | **5.54 J.** |
+| MAE / RMSE | 6.61 / 8.39 J. | 5.48 / 7.08 J. |
+| Pearson r | 0.86 | 0.90 |
+| Geschlecht: balanced Accuracy | 98 % | 98 % |
+| Geschlecht: Sensitivität / Spezifität | 100 % / 97 % | 100 % / 97 % |
+| Geschlecht: AUC | 1.00 | 1.00 |
+
+Das eigene Modell ist im Schnitt 1.04 Jahre besser (Bootstrap-95-%-Intervall 0.61–1.46 J., Wilcoxon p = 5·10⁻⁷) und hat 11× weniger Parameter. Deshalb ist es unser finales Modell.
+
+**Testset (113 Personen, Ensemble der 5 Fold-Modelle, einmal ausgewertet)**
+
+| Metrik | Wert |
+|---|---|
+| balancierter MAE | 5.08 J. |
+| MAE / RMSE | 4.95 / 6.49 J. |
+| Pearson r | 0.92 |
+| Geschlecht: Accuracy / balanced Accuracy | 99 % / 99 % |
+| Geschlecht: Sensitivität / Spezifität | 100 % / 98 % |
+| Geschlecht: AUC | 1.00 |
+
+Zum Vergleich: der konstante Tipp (Durchschnittsalter) liegt bei 15.0 Jahren balanciertem MAE.
+
+**Parameterstudien (ResNet-18, Fold 0, Referenz P0 = 7.79 J., Rauschniveau ca. 0.2 J.)**
+
+| Lauf | Änderung | vs. P0 |
+|---|---|---|
+| P1 | ohne Vortraining | −0.35 J. |
+| P2 | Lernrate ÷ 3 | −0.08 J. |
+| P3 | ohne Augmentation | +0.50 J. (Overfitting ab Epoche 9) |
+| P4 | anderer Seed | −0.20 J. (= Rauschniveau) |
+| P5 | Batchgrösse 4 | +0.15 J. |
+| P6 | Batchgrösse 16 | +0.08 J. |
+
+**Design des eigenen Modells (Fold 0):** halbe Breite (0.74 M Parameter) +0.16 J., also im Rauschen; nur 4 statt 5 Blöcke +0.84 J., also klar schlechter. Die Tiefe ist wichtiger als die Breite.
+
+**Fehleranalyse (kurz)**
+
+- Zug zum Mittelwert: Junge werden zu alt geschätzt (20–29: +4.7 J.), Alte zu jung (70+: −4.2 J.). Die Bias-Korrektur behebt das, macht den Test-MAE aber schlechter (5.58 J.).
+- Keine Hinweise auf einen Spital-Shortcut: die Abweichungen pro Spital wechseln je nach Altersgruppe das Vorzeichen.
+- Falsches Geschlecht bei 7 von 448 Personen (Out-of-Fold) und 1 von 113 (Test). Die falsch klassifizierten Männer haben eher kleine Köpfe, die falsch klassifizierte Frau den grössten Kopf aller Frauen. Nur mit dem Kopfvolumen erreicht eine logistische Regression 88 % balanced Accuracy, das CNN 98 %.
+- Grad-CAM: Fürs Alter nutzt das Modell das ganze Gehirn, Hals und Schädelbasis sind am wenigsten wichtig. Fürs Geschlecht liegen die höchsten Werte in der Mitte des Gehirns.
+
+**Einschränkungen:** nur 561 Personen aus drei Londoner Spitälern, keine externen Testdaten, Parameterstudien nur auf einer Fold mit einem Seed. Die Scans haben wir nicht in einem 3D-Viewer wie ITK-SNAP angeschaut, nur die Schnittbilder im Notebook. Von Hand geprüft haben wir zu Beginn, ob jede ID in der Excel-Tabelle zu einem Bild gehört und ob es Duplikate gibt.
 
 ## Quellen
 
