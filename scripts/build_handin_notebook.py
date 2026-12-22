@@ -582,13 +582,13 @@ if BEST:
 ''')
 
 md(r"""
-**Journal – comparison** _(fill in after training)_
+**Journal – comparison**
 
-- ResNet-18 (MedicalNet): balanced MAE … y, MAE … y, sex balanced accuracy … %, AUC …
-- Own SFCN-style model: balanced MAE … y, MAE … y, sex balanced accuracy … %, AUC …
-- Both vs the trivial baselines (15.0 y / 50 %): …
-- Learning curves: where does validation flatten, how large is the gap between training and validation loss (overfitting, W02)? …
-- Which model is chosen, and why: …
+- ResNet-18 (MedicalNet): balanced MAE 6.58 y, MAE 6.61 y, r 0.86, sex balanced accuracy 98 %, AUC 1.00.
+- Own SFCN-style model: balanced MAE 5.54 y, MAE 5.48 y, r 0.90, sex balanced accuracy 98 %, AUC 1.00.
+- Both vs the trivial baselines (15.0 y / 50 %): the age error drops by more than half (by 63 % for the SFCN); sex is almost perfect.
+- Learning curves: validation is very noisy in the first ~35 epochs (single-epoch spikes up to 24 y for ResNet-18 and 45 y for the SFCN). They come from BatchNorm running statistics with batches of 8 at a high learning rate and calm down as the cosine schedule lowers the rate. Training and validation L1 loss end at about the same level (0.4–0.5 standardised), so neither model overfits within 60 epochs; the best epochs lie in the last third (ResNet-18: epochs 51–55), so longer training might still help a little.
+- Chosen model: **SFCN** – 1.0 y lower out-of-fold balanced MAE than ResNet-18 on the same 448 subjects (the selection rule fixed before training), with 11× fewer parameters. Transfer learning from MedicalNet did not pay off here (see P1 below).
 """)
 
 # ================================================================ 9. parameter studies
@@ -628,14 +628,16 @@ else:
 ''')
 
 md(r"""
-**Journal – parameter studies** _(fill in after training)_
+**Journal – parameter studies** (fold 0, 40 epochs; P0 = 7.79 y)
 
 | Run | Change | Balanced MAE vs P0 | Interpretation |
 |---|---|---|---|
-| P1 | no pretraining (from scratch) | … | does transfer learning help on 448 subjects? |
-| P2 | learning rates ÷ 3 | … | |
-| P3 | no augmentation | … | overfitting without augmentation? |
-| P4 | seed 43 | … (= noise floor) | |
+| P1 | no pretraining (from scratch) | −0.35 y | slightly better than pretrained, just above the noise floor: MedicalNet's segmentation features give no advantage for age on 448 subjects |
+| P2 | learning rates ÷ 3 | −0.08 y | within the noise floor: the learning rate is not the bottleneck |
+| P3 | no augmentation | +0.50 y | clearly worse; best epoch 9, early stopping at epoch 25 – without augmentation the network overfits almost at once |
+| P4 | seed 43 | −0.20 y (= noise floor) | differences below ~0.2 y are chance |
+
+Caveat: one fold and one seed per setting; the noise floor comes from a single pair of runs and is a rough estimate.
 """)
 
 # ===================================================================== 10. error analysis
@@ -697,21 +699,24 @@ if RUN_TEST and BEST:
             display(table)
 elif (RUNS_DIR / str(BEST) / "test_predictions.csv").exists():
     test_pred = pd.read_csv(RUNS_DIR / BEST / "test_predictions.csv")
-    print("Saved test predictions of", BEST)
-    display(summary(test_pred))
-    display(summary(test_pred.assign(age_pred=test_pred.age_pred_corrected)).rename("bias-corrected"))
+    print("Saved test predictions of", BEST, "(evaluated once; shown again without re-running the models)")
+    for variant, frame in (("raw", test_pred), ("corrected", test_pred.assign(age_pred=test_pred.age_pred_corrected))):
+        print(f"===== test set, {variant} =====")
+        for name, table in report(frame).items():
+            print(name)
+            display(table)
 else:
     print("Test set not evaluated yet (set RUN_TEST = True once all final runs are finished)")
 ''')
 
 md(r"""
-**Journal – error analysis** _(fill in after training)_
+**Journal – error analysis** (out-of-fold, SFCN, 448 subjects; test set separately)
 
-- Pull toward the mean: mean error in 20–29 …, in 70+ …; after bias correction the test balanced MAE changes from … to …
-- Sites: MAE Guys …, HH …, IOP …; within the same age group is one site predicted systematically younger/older? (shortcut check) …
-- Sex: errors for women vs men …
-- Largest errors: what do these scans have in common (age group, site, image quality, unusual anatomy)? …
-- Test set (once): balanced MAE …, MAE …, sex balanced accuracy …, AUC … – close to the out-of-fold values?
+- Pull toward the mean: mean error +4.7 y in 20–29 and −4.2 y in 70+ (young brains predicted too old, old ones too young). The bias correction (slope 0.84, intercept 8.3, fitted on out-of-fold data) removes this on the test set (mean error per group within ±3.4 y, 20–29: −0.2 y, 70+: +0.3 y) but raises the test balanced MAE from 5.08 to 5.58 y: dividing by the slope also stretches the random error by 19 %. We therefore report the raw ensemble as the main result.
+- Sites: MAE Guys 5.39 y, HH 5.70 y, IOP 5.32 y; mean error −0.0 / +1.4 / +0.2 y. Within age groups the site differences change sign from group to group (e.g. IOP −7.7 y at 60–69 but +0.8 y at 30–39) and the cells are small (IOP: 55 subjects in total), so there is no systematic scanner shift – no sign of a site shortcut.
+- Sex: MAE women 5.36 y, men 5.64 y; sex accuracy women 100 %, men 97 %.
+- Largest errors (17–24 y): 8 of the 10 are young adults (20–41 y) predicted 17–24 years too old, 7 of the 10 are women, from all three sites; the two under-predictions are men of 62 and 72 y. Whether these brains really look older (biological variation) or the scans have quality problems needs a visual check of the volumes.
+- Test set (once, ensemble of the 5 fold models): balanced MAE 5.08 y, MAE 4.95 y, RMSE 6.49 y, r 0.92, sex balanced accuracy 99 %, AUC 1.00 – slightly better than out-of-fold (5.54 y), as expected when five models are averaged. Per site: Guys 4.45 y, HH 5.46 y, IOP 6.10 y (only 13 subjects).
 """)
 
 # ============================================================================ 11. Grad-CAM
@@ -736,7 +741,7 @@ if BEST:
         for ax, (im, hm, t) in zip(row, [(img[cx].T, heat[cx].T, "sagittal"), (img[:, cy].T, heat[:, cy].T, "coronal"),
                                          (img[:, :, cz].T, heat[:, :, cz].T, "axial")]):
             ax.imshow(im, cmap="gray", origin="lower", vmin=BACKGROUND_VALUE, vmax=3)
-            ax.imshow(hm, cmap="jet", alpha=0.35, origin="lower")
+            ax.imshow(hm, cmap="jet", alpha=0.35, origin="lower", vmin=0, vmax=1)  # same 0-1 scale for every slice
             ax.set(title=t, xticks=[], yticks=[])
         row[0].set_ylabel(f"IXI{subj.ixi_id:03d}\n{subj.age:.0f} y, {subj.sex}", rotation=0, ha="right", va="center")
     fig.suptitle(f"Grad-CAM for the age output ({BEST}, fold 0)", y=1.0)
@@ -746,11 +751,11 @@ if BEST:
 ''')
 
 md(r"""
-**Journal – Grad-CAM** _(fill in after training)_: Does the model look at the brain (ventricles, cortex, sulci) or at skull, neck and background? A model that relied on the scanner or the field of view would light up outside the brain. …
+**Journal – Grad-CAM**: On one fixed 0–1 colour scale the map is almost uniform (red) over the whole volume for both subjects: at the 6 × 7 × 5 resolution of block 4, Grad-CAM does not single out one structure. The only structure is *lower* relevance (blue) around the brainstem, the skull base and the neck, plus a temporal spot and the vertex in the 76-year-old. So the age estimate draws on the whole brain rather than on one region – consistent with ageing as global atrophy and with global average pooling – and the neck and field of view are the least relevant parts, which argues against a field-of-view shortcut. Limitation: coarse maps, two subjects, one fold; occlusion maps or Grad-CAM on block 3 (12 × 15 × 11) would localise better.
 
 ## Conclusion
 
-_(fill in)_ Main result in one sentence; what worked (preprocessing, balanced sampling, transfer learning?), limitations (561 subjects from three scanners, site confound, no external test data), what we would do next.
+Our own SFCN-style CNN (2.9 M parameters) predicts age on 113 unseen test subjects with a balanced MAE of 5.1 years (MAE 5.0 y, r 0.92) and sex with 99 % balanced accuracy – a third of the trivial baseline's error. What worked: preprocessing that aligns heads but keeps their size (rigid registration), balanced sampling, augmentation (without it the network overfits from epoch 9) and a small network; transfer learning from MedicalNet did not help (ResNet-18 6.6 y, and training it from scratch was not worse). Limitations: 561 subjects from three London scanners, no external test data, a remaining pull toward the mean age (+4.7 y in the 20s, −4.2 y in the 70+), and parameter studies on a single fold. Next steps: an external test cohort, longer training, a width/depth study of the SFCN, test-time augmentation and occlusion maps for explainability.
 
 ### Sources
 
