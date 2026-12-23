@@ -20,7 +20,9 @@ age, age_pred, sex, sex_prob, site, age_group (out-of-fold or test predictions):
                        subject by subject (Wilcoxon test and bootstrap)
 
 Grad-CAM: which regions push the predicted age up (or the sex logit toward
-"female")? Uses MONAI's ``GradCAM`` on the last convolutional block.
+"female")? Uses MONAI's ``GradCAM`` on the last convolutional block. We scale the
+map to 0-1 ourselves (1 = most important): MONAI's default ``postprocessing``
+maps the largest value to 0 and the smallest to 1, which flips the map.
 """
 
 from __future__ import annotations
@@ -170,10 +172,15 @@ def gradcam(model: nn.Module, image: torch.Tensor, target: str = "age") -> np.nd
 
     target="age": regions that push the predicted age up.
     target="sex": regions that push the prediction toward "female".
+    1 = most important region, 0 = not important (or pushing the other way, which the
+    ReLU inside Grad-CAM sets to 0).
     """
     wrapped = _OutputsAsColumns(model).eval()
-    cam = GradCAM(nn_module=wrapped, target_layers=gradcam_layer(model))
+    # no MONAI postprocessing: its default_normalizer maps max -> 0 and min -> 1
+    cam = GradCAM(nn_module=wrapped, target_layers=gradcam_layer(model), postprocessing=lambda x: x)
     device = next(model.parameters()).device
     with torch.enable_grad():
         heat = cam(x=image[None].to(device), class_idx=0 if target == "age" else 1)
-    return heat[0, 0].detach().cpu().numpy()
+    heat = heat[0, 0].detach().float().cpu().numpy()
+    low, high = heat.min(), heat.max()
+    return (heat - low) / (high - low) if high > low else np.zeros_like(heat)
