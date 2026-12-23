@@ -139,7 +139,7 @@ Alle Statistiken stammen aus dem jeweiligen Scan selbst, es fliesst keine Inform
 |---|---|---|
 | Geometrisch | Rotation ±10°, Verschiebung ±8 mm, Skalierung ±5 %, Links-rechts-Spiegelung | Kopfposition variiert; Gehirn annähernd symmetrisch; Skalierung klein, weil Kopfgrösse ein Geschlechtsmerkmal ist |
 | Fotometrisch | Gamma-Kontrast 0.8–1.2, Bias Field, Gaussian Noise, leichte Unschärfe | andere Scanner, Inhomogenitäten; wirkt gegen den Scanner-Shortcut |
-| Bewusst nicht | elastische Verformung | Alter zeigt sich als Atrophie und grössere Ventrikel; eine Verformung würde genau dieses Signal verfälschen («das Label muss korrekt bleiben», W04) |
+| Bewusst nicht | elastische Verformung | Alter zeigt sich als Atrophie und grössere Ventrikel; eine Verformung würde genau dieses Signal verfälschen, das Label wäre dann nicht mehr korrekt |
 
 ### 5. Umgang mit Ungleichgewicht (`src/brainage/dataset.py`)
 
@@ -297,7 +297,7 @@ Das Repo ist privat: Zum Klonen in Colab braucht es ein GitHub-Token, alternativ
 
 ### Externe Tools
 
-- [ITK-SNAP](https://www.itksnap.org/pmwiki/pmwiki.php): 3D-Viewer für MRT-Volumen. Damit haben wir die Scans nicht angeschaut. Zu Beginn haben wir aber die Daten von Hand geprüft: Wir haben die IDs in der Excel-Tabelle mit den Bilddateien verglichen (gehört jede ID zu einem Bild?) und nach Duplikaten gesucht.
+- [ITK-SNAP](https://www.itksnap.org/pmwiki/pmwiki.php): 3D-Viewer für MRT-Volumen. Damit haben wir zu Beginn die Bildqualität der Scans angeschaut. Zusätzlich haben wir die Daten von Hand geprüft: Wir haben die IDs in der Excel-Tabelle mit den Bilddateien verglichen (gehört jede ID zu einem Bild?) und nach Duplikaten gesucht.
 - [MONAI](https://github.com/Project-MONAI/MONAI): Laden und Transformieren medizinischer 3D-Bilder.
 - [SimpleITK](https://simpleitk.org/): rigide Registrierung.
 
@@ -367,9 +367,9 @@ Zum Vergleich: der konstante Tipp (Durchschnittsalter) liegt bei 15.0 Jahren bal
 - Zug zum Mittelwert: Junge werden zu alt geschätzt (20–29: +4.7 J.), Alte zu jung (70+: −4.2 J.). Die Bias-Korrektur behebt das, macht den Test-MAE aber schlechter (5.58 J.).
 - Keine Hinweise auf einen Spital-Shortcut: die Abweichungen pro Spital wechseln je nach Altersgruppe das Vorzeichen.
 - Falsches Geschlecht bei 7 von 448 Personen (Out-of-Fold) und 1 von 113 (Test). Die falsch klassifizierten Männer haben eher kleine Köpfe, die falsch klassifizierte Frau den grössten Kopf aller Frauen. Nur mit dem Kopfvolumen erreicht eine logistische Regression 88 % balanced Accuracy, das CNN 98 %.
-- Grad-CAM: Fürs Alter nutzt das Modell das ganze Gehirn, Hals und Schädelbasis sind am wenigsten wichtig. Fürs Geschlecht liegen die höchsten Werte in der Mitte des Gehirns.
+- Grad-CAM: Fürs Alter liegt der wichtigste Bereich ausserhalb des Gehirns (Schädelbasis/oberer Hals bzw. Gesicht), im Gehirn selbst sind die Werte tief. Fürs Geschlecht ist der Rand des Kopfes am wichtigsten, also Grösse und Form des Kopfes. Das Modell nutzt also auch Gewebe ausserhalb des Gehirns; ein Training mit Skull-Stripping wäre der nächste Schritt. Achtung: MONAIs `GradCAM` skaliert die Karte standardmässig umgekehrt (grösster Wert → 0). Das hat jemand aus unserem Team bemerkt; wir skalieren die Karte jetzt selbst (1 = am wichtigsten).
 
-**Einschränkungen:** nur 561 Personen aus drei Londoner Spitälern, keine externen Testdaten, Parameterstudien nur auf einer Fold mit einem Seed. Die Scans haben wir nicht in einem 3D-Viewer wie ITK-SNAP angeschaut, nur die Schnittbilder im Notebook. Von Hand geprüft haben wir zu Beginn, ob jede ID in der Excel-Tabelle zu einem Bild gehört und ob es Duplikate gibt.
+**Einschränkungen:** nur 561 Personen aus drei Londoner Spitälern, keine externen Testdaten, Parameterstudien nur auf einer Fold mit einem Seed.
 
 ## Quellen
 
@@ -377,4 +377,3 @@ Zum Vergleich: der konstante Tipp (Durchschnittsalter) liegt bei 15.0 Jahren bal
 - Peng, H. et al. (2021). *Accurate brain age prediction with lightweight deep neural networks.* Medical Image Analysis, 68. (SFCN)
 - Chen, S., Ma, K., Zheng, Y. (2019). *Med3D: Transfer Learning for 3D Medical Image Analysis.* arXiv:1904.00625. (MedicalNet)
 - Cardoso, M. J. et al. (2022). *MONAI: An open-source framework for deep learning in healthcare.* arXiv:2211.02701.
-- Vorlesung Deep Learning (FHNW, HS 2026), Wochen W01–W07.

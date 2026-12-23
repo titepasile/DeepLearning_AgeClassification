@@ -100,7 +100,6 @@ In this project we train 3D CNNs that look at one T1-weighted brain MRI and pred
 """)
 
 code(r'''
-# ---- settings: change only this cell ----------------------------------------------------
 ROLE = "NONE"       # "A": ResNet-18 final (5 folds) | "B": own model final (5 folds)
                     # "C": parameter studies (fold 0) | "D": batch size and own-model design (fold 0)
                     # "ALL": everything that is not finished yet | "NONE": no training, only analysis
@@ -179,7 +178,7 @@ def save(fig, name):
 md(r"""
 ## 1. Dataset analysis
 
-**The data.** We use the T1-weighted scans of the IXI dataset (brain-development.org). There are 581 scans in NIfTI format. They are stored sagittally with 256 × 256 × 130–150 voxels of 0.94 × 0.94 × 1.2 mm. The scans come from three hospitals: Guy's (322 scans), Hammersmith "HH" (185) and the Institute of Psychiatry "IOP" (74). The label table `IXI.xls` has 619 rows with age, sex and some more demographic information.
+We use the T1-weighted scans of the IXI dataset (brain-development.org). There are 581 scans in NIfTI format. They are stored sagittally with 256 × 256 × 130–150 voxels of 0.94 × 0.94 × 1.2 mm. The scans come from three hospitals: Guy's (322 scans), Hammersmith "HH" (185) and the Institute of Psychiatry "IOP" (74). The label table `IXI.xls` has 619 rows with age, sex and some more demographic information.
 
 At first we thought there are 619 images, but 619 is only the number of rows in the label table. After cleaning (section 2), **561 subjects** have both a scan and a valid label.
 """)
@@ -250,13 +249,13 @@ md(r"""
 | 1 | Only 561 of the 581 scans can be used: 18 scans have no label row, and 2 subjects have duplicate rows that contradict each other | we clean the table with fixed rules, so it can be repeated (section 2) |
 | 2 | The ages are spread quite evenly between 20 and 75, but the 70+ group (57) is only half as big as the others, and only 19 people are 75 or older | balanced sampling over the age groups; we report the MAE per age group and expect bigger errors for the oldest people |
 | 3 | 55 % are women overall, but only 39 % in 30–39 and 65 % in 70+ | we stratify and sample by age group × sex and report the sex metrics per age group |
-| 4 | **Site and age are mixed up**: the median age at IOP is 36, at Guys 53, and IOP has no men aged 50–59 | we stratify the split by site and look at the errors per site, because the model could use the hospital as a shortcut (W07) |
+| 4 | **Site and age are mixed up**: the median age at IOP is 36, at Guys 53, and IOP has no men aged 50–59 | we stratify the split by site and look at the errors per site, because the model could use the hospital as a shortcut |
 | 5 | The raw intensities at IOP are about 7× higher and the grey/white contrast is lower | intensity normalisation per scan and photometric augmentation |
 | 6 | IOP scans have 146 slices, the others 150; all are stored sagittally (PSR) | we reorient and resample every scan to the same grid, so the image size does not give away the site |
 | 7 | The field of view and the head tilt differ (HH shows more of the neck, tilt up to 14°) | rigid registration to a common template |
 | 8 | You can see age in the images: older people have bigger ventricles and wider sulci | the signal is there, but the augmentation must not change the shape of the brain |
 
-**Data check by hand.** At the start of the project we checked the data ourselves: we compared the IDs in the Excel table with the image files to make sure that every ID belongs to an image, and we looked for duplicates. This matches finding 1. We did not look at the scans in a 3D viewer like ITK-SNAP; for the image quality we only looked at the slices in this notebook (sections 2.3, 4 and 10).
+**Data check by hand.** At the start of the project we checked the data ourselves: we compared the IDs in the Excel table with the image files to make sure that every ID belongs to an image, and we looked for duplicates. This matches finding 1. We also looked at the scans in a 3D viewer (ITK-SNAP) to check the image quality. In this notebook we show example slices in sections 2.3, 4 and 10.
 """)
 
 # ======================================================= 2. preparation and splitting
@@ -268,7 +267,7 @@ We prepare the data in four steps. Every step follows fixed rules, so anyone can
 
 1. **Cleaning the labels** (`clean`): the raw `IXI.xls` (619 rows) becomes a table of 563 subjects. We drop rows without age, merge duplicate IDs if they agree on age and sex, drop the two subjects whose duplicates contradict each other (IXI219, IXI328) and blank out impossible values. Every change is written to a log.
 2. **Joining labels and scans**: we read the ID and the site from the file name (`IXI031-Guys-0797-T1.nii.gz`). 20 scans have no usable label and are left out, so we end up with 561 subjects.
-3. **Split**: we keep 20 % as a test set (113 subjects) and split the other 448 into 5 cross-validation folds. All splits are stratified by age group × sex × site (W03: "Stratifizieren", grading sheet: "Untergruppen berücksichtigen"). With only a few hundred subjects, one single validation set would be small and quite random, so we use cross-validation (W03 mentions this as the exception for small medical datasets).
+3. **Split**: we keep 20 % as a test set (113 subjects) and split the other 448 into 5 cross-validation folds. All splits are stratified by age group × sex × site. With only a few hundred subjects, one single validation set would be small and quite random, so we use cross-validation.
 4. **Preprocessing** of every scan, done once and saved as float16 arrays.
 """)
 
@@ -365,7 +364,7 @@ display(pd.DataFrame({"in training fold 0": cells0.value_counts(), "draws per ep
 ''')
 
 md(r"""
-**Journal.** We could delete subjects until all groups have the same size, but that would throw away 39–57 % of the data. Instead, the sampler draws every age group × sex cell equally often per epoch. For example, men over 70 are drawn about 2.3× as often as their share, and each time with a different augmentation. We standardise the age target with the mean and SD of the training fold only, so no information from the validation data leaks in (W05).
+**Journal.** We could delete subjects until all groups have the same size, but that would throw away 39–57 % of the data. Instead, the sampler draws every age group × sex cell equally often per epoch. For example, men over 70 are drawn about 2.3× as often as their share, and each time with a different augmentation. We standardise the age target with the mean and SD of the training fold only, so no information from the validation data leaks in.
 """)
 
 # =========================================================================== 3. metrics
@@ -374,7 +373,7 @@ md("## 3. Metrics\n\n" + docstring("src/brainage/metrics.py"))
 module("src/brainage/metrics.py", "metrics")
 
 code(r'''
-# Trivial baselines (W05): always the training fold's mean age, always the majority sex.
+# Trivial baselines: always the training fold's mean age, always the majority sex.
 rows = []
 for fold in range(5):
     tr, va = fold_frames(subjects, fold)
@@ -389,7 +388,7 @@ display(by_group(va.assign(age_pred=tr.age.mean(), sex_prob=1.0), "age_group"))
 ''')
 
 md(r"""
-**Journal.** Our main metric for age is the **age-group-balanced MAE**. The reason: a constant guess is only about 4 years off for 40–49-year-olds, but 23 years off for 20–29 and 27 years for 70+, and the normal MAE would hide this. For sex we look at **sensitivity** (women recognised as women) and **specificity** (men recognised as men). For our goal neither mistake is worse than the other, so we want both to be high, and the balanced accuracy is simply the mean of the two. We also report the ROC-AUC, because it does not depend on the 0.5 threshold. Every model has to clearly beat the trivial baselines: balanced MAE 15.0 years, MAE 14.5 years, sex accuracy 55 % and balanced accuracy 50 % (the baseline always says "female", so sensitivity 100 % and specificity 0 %). We also report all metrics per site, sex and age group (W07, "inklusives Testen und Berichten").
+**Journal.** Our main metric for age is the **age-group-balanced MAE**. The reason: a constant guess is only about 4 years off for 40–49-year-olds, but 23 years off for 20–29 and 27 years for 70+, and the normal MAE would hide this. For sex we look at **sensitivity** (women recognised as women) and **specificity** (men recognised as men). For our goal neither mistake is worse than the other, so we want both to be high, and the balanced accuracy is simply the mean of the two. We also report the ROC-AUC, because it does not depend on the 0.5 threshold. Every model has to clearly beat the trivial baselines: balanced MAE 15.0 years, MAE 14.5 years, sex accuracy 55 % and balanced accuracy 50 % (the baseline always says "female", so sensitivity 100 % and specificity 0 %). We also report all metrics per site, sex and age group.
 """)
 
 # ====================================================================== 4. augmentation
@@ -415,7 +414,7 @@ plt.show()
 ''')
 
 md(r"""
-**Journal.** The augmentation moves and rotates the image a bit, mirrors it and changes the brightness and contrast. The shape of the brain and the size of the ventricles stay the same as in the original, so the age label is still correct (W04: "Das Label muss korrekt bleiben"). Validation and test images are never augmented. In parameter study P3 we turned the augmentation off to see how much it actually helps (section 9).
+**Journal.** The augmentation moves and rotates the image a bit, mirrors it and changes the brightness and contrast. The shape of the brain and the size of the ventricles stay the same as in the original, so the age label is still correct. Validation and test images are never augmented. In parameter study P3 we turned the augmentation off to see how much it actually helps (section 9).
 """)
 
 # ============================================================================= 5. loss
@@ -460,7 +459,7 @@ for name, model in [("3D ResNet-18 (MedicalNet)", resnet18_age_sex()), ("Own mod
 ''')
 
 md(r"""
-**Journal.** *Grading point 6 (existing model):* we use a 3D ResNet-18. It is an established architecture with skip connections (W04), and there are MedicalNet weights that were pretrained on 23 3D medical datasets, so we can try transfer learning (W06). The pretrained backbone gets a small learning rate (1e-4) and the new heads a bigger one (1e-3).
+**Journal.** *Grading point 6 (existing model):* we use a 3D ResNet-18. It is an established architecture with skip connections, and there are MedicalNet weights that were pretrained on 23 3D medical datasets, so we can try transfer learning. The pretrained backbone gets a small learning rate (1e-4) and the new heads a bigger one (1e-3).
 
 *Grading point 7 (own model):* our own network is based on the idea of SFCN (Peng et al., 2021), a small network that was made for brain age. We built it ourselves in PyTorch: five blocks of 3×3×3 convolution → BatchNorm → max-pooling → ReLU, then a 1×1×1 convolution, global average pooling and dropout 0.5. Compared to the paper we changed a few things for our task: two heads (age and sex) instead of one, our input size of 96 × 120 × 88, and normal regression with L1 instead of the age bins the paper uses. The tables above show how the image gets smaller and the number of channels grows from block to block. With 2.9 M instead of 33 M parameters it should overfit less on only 448 training subjects. To check whether this size really fits our data, we also trained a version with half the channels and a version with one block less (section 9.2). Both models use the same heads, data and training, so the comparison in section 8 is fair.
 """)
@@ -482,7 +481,7 @@ md(r"""
 | `F1_resnet18_medicalnet` | A | 0–4 | final ResNet-18 with MedicalNet weights (grading points 6, 8) |
 | `F2_sfcn` | B | 0–4 | final own model (grading points 7, 8) |
 | `P0_resnet18_medicalnet` | C | 0 | reference for the parameter studies (40 epochs) |
-| `P1_resnet18_scratch` | C | 0 | transfer learning: does pretraining help? (W06) |
+| `P1_resnet18_scratch` | C | 0 | transfer learning: does pretraining help? |
 | `P2_lr_low` | C | 0 | learning rate: heads 3e-4, backbone 3e-5 |
 | `P3_no_augmentation` | C | 0 | augmentation: what happens without it? |
 | `P4_seed43` | C | 0 | P0 with another seed: how much do results move by chance? |
@@ -551,7 +550,7 @@ for name in ROLES[ROLE]:
 md(r"""
 ## 8. Performance analysis and comparison
 
-We compare the models on their **out-of-fold predictions**. This means that every one of the 448 development subjects is predicted exactly once, by the model of the fold that did not see it during training. The test set stays closed until the very end (W03).
+We compare the models on their **out-of-fold predictions**. This means that every one of the 448 development subjects is predicted exactly once, by the model of the fold that did not see it during training. The test set stays closed until the very end.
 """)
 
 code(r'''
@@ -877,7 +876,7 @@ md(r"""
 
 - **Pull toward the mean age:** young people are predicted too old (mean error +4.7 y for 20–29) and old people too young (−4.2 y for 70+). This is a known problem in brain age models. The bias correction (slope 0.84, intercept 8.3, fitted only on out-of-fold data) removes this on the test set (20–29: −0.2 y, 70+: +0.3 y), but the test balanced MAE goes up from 5.08 to 5.58 y. The reason is that the correction also makes the random error 19 % bigger. That's why we report the raw result as our main result.
 - **Sites:** MAE Guys 5.39 y, HH 5.70 y, IOP 5.32 y, mean error −0.0 / +1.4 / +0.2 y. Inside the age groups, the differences between the sites change sign (e.g. IOP −7.7 y at 60–69 but +0.8 y at 30–39), and the groups are small (only 55 IOP subjects). So we don't see a systematic scanner effect and no sign of a site shortcut.
-- **Largest age errors (17–24 y):** 8 of the 10 are young adults (20–41 y) who are predicted 17–24 years too old, 7 of the 10 are women, and they come from all three sites. We don't know if these brains really look older or if the scans have a quality problem. At the start we checked that every ID belongs to the right image, so a mix-up of labels is unlikely. But we did not look at these scans in a 3D viewer like ITK-SNAP, only at the slices above.
+- **Largest age errors (17–24 y):** 8 of the 10 are young adults (20–41 y) who are predicted 17–24 years too old, 7 of the 10 are women, and they come from all three sites. We don't know if these brains really look older or if the scans have a quality problem. At the start we checked that every ID belongs to the right image and looked at the scans in ITK-SNAP for the image quality, so a mix-up of labels is unlikely. To know if these brains really look older, we would have to look at these particular scans again in detail.
 - **Wrong sex (7 of 448):** 6 men predicted as women and 1 woman predicted as man. All 7 are close to the decision line (confidence 50–64 %), so the model was not sure. The men that were predicted as women all have a small head for a man (3.17–3.55 L, the male mean is 3.61 L), and the woman predicted as man (IXI370) has the biggest head of all women (3.85 L). So the head size clearly plays a role in the mistakes.
 - **Does the CNN only measure head size?** Only head volume in a logistic regression already gives 88 % balanced accuracy (sensitivity 91 %, specificity 84 %, AUC 0.95). So head size is a strong hint, and this is why we used rigid and not affine registration. But the CNN reaches 98 % and AUC 1.00, so it must use more than only the size.
 - **Test set** (evaluated once, average of the 5 fold models): balanced MAE 5.08 y, MAE 4.95 y, RMSE 6.49 y, r 0.92, sex balanced accuracy 99 % (sensitivity 100 %, specificity 98 %), AUC 1.00. Only one test subject got the wrong sex: IXI278, a 20-year-old man from HH, with exactly 50 % probability. The test result is a bit better than out-of-fold (5.54 y), which makes sense because averaging five models reduces the error. Per site: Guys 4.45 y, HH 5.46 y, IOP 6.10 y (only 13 subjects).
@@ -888,7 +887,7 @@ md(r"""
 md(r"""
 ## 11. Bonus: explainability with Grad-CAM
 
-Which regions does the network use? Grad-CAM weights the feature maps of the last useful convolutional block by their gradient with respect to one output (MONAI `GradCAM`). For **age** the map shows the regions that push the predicted age up, for **sex** the regions that push the prediction towards "female". We show it for a young man and an old woman from the validation set of fold 0, with the fold-0 model of the best run. All slices use the same colour scale from 0 to 1.
+Which regions does the network use? Grad-CAM weights the feature maps of the last useful convolutional block by their gradient with respect to one output (MONAI `GradCAM`). For **age** the map shows the regions that push the predicted age up, for **sex** the regions that push the prediction towards "female". We show it for a young man and an old woman from the validation set of fold 0, with the fold-0 model of the best run. All slices use the same colour scale from 0 to 1, where 1 is the most important region. We scale the map ourselves: MONAI's default scaling does it the other way round (largest value → 0, smallest → 1), see the journal below.
 """)
 
 code(r'''
@@ -918,9 +917,10 @@ if BEST:
 md(r"""
 **Journal – Grad-CAM**
 
-- **Age:** with one fixed colour scale from 0 to 1, the map is almost the same (red) everywhere in the brain for both subjects. At the low resolution of block 4 (6 × 7 × 5), Grad-CAM does not point to one single structure. The only clear pattern is that the brainstem, the skull base and the neck are *less* important (blue), plus a spot in the temporal lobe and at the top of the head of the 76-year-old woman. We understand this as: the model uses the whole brain for the age. This fits with ageing being global atrophy and with the global average pooling at the end of the network. It also means the model does not mainly look at the neck or the field of view, which speaks against a shortcut there.
-- **Sex:** the map looks different. The highest values are in the middle of the brain (around the ventricles and the deep white matter), and the edges of the head, the face and the neck are lower. So the model does not only look at the outline of the head, even though head size is a strong hint (section 10).
-- **Limitations:** the maps are very coarse, we only show two subjects from one fold, and Grad-CAM shows where the gradient is large, not why. Occlusion maps or Grad-CAM on block 3 (12 × 15 × 11) would show more detail.
+- **Scaling (found by our teammate):** in our first version the maps were upside down. MONAI's `GradCAM` scales the map by default with `ScaleIntensity(minv=1.0, maxv=0.0)`, so the largest value becomes 0 and the smallest 1. With the jet colour map, blue was the most important region and red the least important one, and we read the maps the wrong way round. Now we switch MONAI's scaling off and scale the map ourselves (0 = not important, 1 = most important). The maps below are the corrected ones.
+- **Age:** for both subjects the map is close to 0 in most of the brain and has one clear hot spot that lies *outside* the brain: at the skull base / upper neck behind the throat for the 25-year-old man, and in the face behind the nose and eyes for the 76-year-old woman. For the woman there are also weaker spots in the temporal lobe and at the top of the head. Bone, sinuses and soft tissue also change with age, so these regions really contain age information, but they are not "brain age". So we cannot say from Grad-CAM that the model uses only the brain, and part of the prediction may come from tissue around the brain. Because we scale every map to its own maximum, a weaker but broad signal over the whole brain can still be there; it is just much smaller than the hot spot.
+- **Sex:** the brain itself is the lowest part of the map (blue). The higher values lie at the outline of the head (skin and skull), at the back of the head, in the face and in the corners of the image around the head. At this resolution this means the model looks at where the head ends, so at the size and shape of the head. This fits section 10: head size alone already gives 88 % balanced accuracy. So for the sex the model probably uses head size and shape much more than the brain tissue.
+- **Limitations:** the maps are very coarse (block 4 has only 6 × 7 × 5 voxels), we only show two subjects from one fold, and Grad-CAM shows where the gradient is large, not why. To check if the model really needs the tissue outside the brain, we would train on skull-stripped scans and compare the MAE, or use occlusion maps.
 
 ## Conclusion
 
@@ -930,9 +930,9 @@ Our own SFCN-style CNN (2.95 M parameters) predicts the age of 113 unseen test s
 
 **What did not help:** transfer learning from MedicalNet (ResNet-18 6.6 y, and training from scratch was not worse), a smaller learning rate, another batch size, and the bias correction on the test set.
 
-**Limitations:** only 561 subjects from three London hospitals, no external test data, a pull toward the mean age (+4.7 y for the 20s, −4.2 y for the 70+), all parameter studies on one fold with one seed, and we did not look at the scans in a 3D viewer like ITK-SNAP (by hand we only checked at the start that every ID in the table belongs to an image and that there are no duplicates).
+**Limitations:** only 561 subjects from three London hospitals, no external test data, a pull toward the mean age (+4.7 y for the 20s, −4.2 y for the 70+), all parameter studies on one fold with one seed, and Grad-CAM shows that the model also uses tissue outside the brain (skull base and face for the age, the outline of the head for the sex).
 
-**Next steps:** test on another dataset (e.g. from another country or scanner), check the scans with the largest errors by hand, try test-time augmentation, and use occlusion maps for better explanations.
+**Next steps:** train on skull-stripped scans to see how much of the result comes from the brain itself, test on another dataset (e.g. from another country or scanner), look again at the scans with the largest errors, try test-time augmentation, and use occlusion maps for better explanations.
 
 ### Sources
 
@@ -942,9 +942,8 @@ Our own SFCN-style CNN (2.95 M parameters) predicts the age of 113 unseen test s
 - Cardoso, M. J. et al. (2022). MONAI: An open-source framework for deep learning in healthcare. arXiv:2211.02701.
 - He, K. et al. (2016). Deep Residual Learning for Image Recognition. *CVPR*. (ResNet)
 - Loshchilov, I., Hutter, F. (2019). Decoupled Weight Decay Regularization. *ICLR*. (AdamW)
-- Cole, J. H. et al. (2018). Brain age predicts mortality. *Molecular Psychiatry* 23. (brain-age gap, bias correction)
+- Cole, J. H. et al. (2018). Brain age and other bodily 'ages': implications for neuropsychiatry. *Molecular Psychiatry*. (pull toward the mean, bias correction)
 - Selvaraju, R. R. et al. (2017). Grad-CAM: Visual Explanations from Deep Networks via Gradient-based Localization. *ICCV*.
-- Lecture Deep Learning (FHNW, HS 2026), weeks W01–W07.
 """)
 
 # ==================================================================================== save
