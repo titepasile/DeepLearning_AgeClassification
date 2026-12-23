@@ -38,6 +38,7 @@ def module(path: str, title: str) -> None:
     lines = source.splitlines()
     tree = ast.parse(source)
     parts = [f"# ---- {title}  (source: {path}) ----", "from __future__ import annotations"]
+    previous = "Import"
     for node in tree.body:
         if isinstance(node, ast.Expr) and isinstance(getattr(node, "value", None), ast.Constant):
             continue  # module docstring: shown as markdown instead
@@ -56,13 +57,12 @@ def module(path: str, title: str) -> None:
         if names & SKIP_NAMES:
             continue
         start = min([node.lineno] + [d.lineno for d in getattr(node, "decorator_list", [])])
-        parts.append("")
+        kind = "def" if isinstance(node, (ast.FunctionDef, ast.ClassDef)) else type(node).__name__.replace("ImportFrom", "Import")
+        if kind == "def" or kind != previous:
+            parts.append("\n" if kind == "def" else "")  # two blank lines before a def/class, one otherwise
+        previous = kind
         parts.append("\n".join(lines[start - 1 : node.end_lineno]))
     code("\n".join(parts))
-
-
-def docstring(path: str) -> str:
-    return ast.get_docstring(ast.parse((REPO_ROOT / path).read_text(encoding="utf-8"))) or ""
 
 
 # =============================================================================== title
@@ -74,7 +74,11 @@ md(r"""
 
 Team: Vanessa, Melissa and Elisa
 
-In this project we train 3D CNNs that look at one T1-weighted brain MRI and predict two things: the **age** of the person (regression, in years) and their **sex** (binary classification). We use the IXI dataset, which has 561 usable subjects from three hospitals in London. The notebook follows the 11 points of the grading sheet. Every section has the code, the output and a short journal entry where we write down what we found and what we decided.
+In this project we train 3D CNNs that look at one T1-weighted brain MRI and predict two things: the **age** of the person (regression, in years) and their **sex** (binary classification). We use the IXI dataset, which has 561 usable subjects from three hospitals in London.
+
+**Why predict the age from a brain scan?** The brain changes with age: it slowly shrinks, and the fluid-filled spaces inside it (the ventricles) get bigger. A model that learns these changes from healthy people can estimate a "brain age". In research, the difference between this brain age and the real age (the *brain-age gap*) is used as a sign of brain health: a brain that looks older than the person's real age has been linked to several diseases (Cole et al., see sources). The sex is a second, easier task, and it helps us to check what the model looks at.
+
+The notebook follows the 11 points of the grading sheet. Every section has the code, the output and a short journal entry where we write down what we found and what we decided.
 
 | # | Section |
 |---|---|
@@ -93,10 +97,12 @@ In this project we train 3D CNNs that look at one T1-weighted brain MRI and pred
 
 ### How to run (Colab)
 
-1. *Runtime → Change runtime type → T4 GPU.*
-2. The shared Drive folder (`DRIVE_DIR` below) holds `brainage_cache.zip` (preprocessed volumes, label tables, three raw sample scans) and the `runs/` folder with all training results. Every teammate adds a shortcut to it in "My Drive".
-3. Set `ROLE` in the next cell and run all cells. We split the training between us, so each of us trained a different part; the results are saved in the shared `runs/` folder. If Colab disconnects, the training continues where it stopped when you run the notebook again.
-4. Sections 8–11 read all runs in `runs/`, so whoever runs the notebook last sees everything. With `ROLE = "NONE"` nothing is trained and the notebook only shows the results.
+The notebook is handed in with all outputs, so it can be read without running anything. To run it again:
+
+1. *Runtime → Change runtime type → T4 GPU* (or a faster GPU).
+2. The notebook needs our preprocessed data. `DRIVE_DIR` in the next cell points to a Google Drive folder with `brainage_cache.zip` (preprocessed volumes, label tables and three raw sample scans) and the `runs/` folder with all training results. The IXI dataset itself is public (brain-development.org), but the preprocessed cache and the training runs are only in our project folder on Drive.
+3. Choose `ROLE` in the next cell and run all cells. `ROLE` selects which group of training runs is trained (see "Experiments" before section 8). With `ROLE = "NONE"` nothing is trained and the notebook only analyses the saved runs. If Colab disconnects during training, running the notebook again continues where it stopped.
+4. Sections 8–11 read all finished runs from `runs/`.
 """)
 
 code(r'''
@@ -178,9 +184,9 @@ def save(fig, name):
 md(r"""
 ## 1. Dataset analysis
 
-We use the T1-weighted scans of the IXI dataset (brain-development.org). There are 581 scans in NIfTI format. They are stored sagittally with 256 × 256 × 130–150 voxels of 0.94 × 0.94 × 1.2 mm. The scans come from three hospitals: Guy's (322 scans), Hammersmith "HH" (185) and the Institute of Psychiatry "IOP" (74). The label table `IXI.xls` has 619 rows with age, sex and some more demographic information.
+We use the T1-weighted scans of the IXI dataset (brain-development.org). T1-weighted is a standard type of MRI image of the head, in which grey matter, white matter and fluid have clearly different brightness. There are 581 scans in NIfTI format (a common file format for 3D medical images). They are stored as sagittal slices with 256 × 256 × 130–150 voxels (3D pixels) of 0.94 × 0.94 × 1.2 mm. The scans come from three hospitals with different scanners: Guy's Hospital "Guys" (Philips 1.5 T, 322 scans), Hammersmith Hospital "HH" (Philips 3 T, 185) and the Institute of Psychiatry "IOP" (GE 1.5 T, 74). The label table `IXI.xls` has 619 rows with age, sex and some more demographic information.
 
-At first we thought there are 619 images, but 619 is only the number of rows in the label table. After cleaning (section 2), **561 subjects** have both a scan and a valid label.
+At first we thought there were 619 images, but 619 is only the number of rows in the label table. After cleaning (section 2), **561 subjects** have both a scan and a valid label.
 """)
 
 module("src/brainage/data.py", "constants and scan/label join")
@@ -251,7 +257,7 @@ md(r"""
 | 3 | 55 % are women overall, but only 39 % in 30–39 and 65 % in 70+ | we stratify and sample by age group × sex and report the sex metrics per age group |
 | 4 | **Site and age are mixed up**: the median age at IOP is 36, at Guys 53, and IOP has no men aged 50–59 | we stratify the split by site and look at the errors per site, because the model could use the hospital as a shortcut |
 | 5 | The raw intensities at IOP are about 7× higher and the grey/white contrast is lower | intensity normalisation per scan and photometric augmentation |
-| 6 | IOP scans have 146 slices, the others 150; all are stored sagittally (PSR) | we reorient and resample every scan to the same grid, so the image size does not give away the site |
+| 6 | IOP scans have 146 slices, the others 150; all are stored sagittally (orientation code PSR) | we reorient and resample every scan to the same grid, so the image size does not give away the site |
 | 7 | The field of view and the head tilt differ (HH shows more of the neck, tilt up to 14°) | rigid registration to a common template |
 | 8 | You can see age in the images: older people have bigger ventricles and wider sulci | the signal is there, but the augmentation must not change the shape of the brain |
 
@@ -271,7 +277,20 @@ We prepare the data in four steps. Every step follows fixed rules, so anyone can
 4. **Preprocessing** of every scan, done once and saved as float16 arrays.
 """)
 
-md("### 2.1 Label cleaning\n\n" + docstring("data/dataset/clean.py").split("Cleaning rules:")[-1].strip())
+md(r"""
+### 2.1 Label cleaning
+
+The raw label table has missing values, duplicate IDs and some impossible entries. Our cleaning script applies six fixed rules and writes every change into a log:
+
+1. Drop rows without age. The age is our regression target, so these rows cannot be used (26 of them have no scan date, 3 have no date of birth).
+2. Check that the age matches study date − date of birth. Differences are only logged, because the AGE column is the official value.
+3. Merge duplicate IDs. If the rows agree on age (within 0.1 years) and sex, we keep the row with the most filled-in information. If they disagree on age or sex, we drop the subject, because we cannot know which label is true.
+4. Replace the code 0 in height, weight and the other demographic columns with an empty cell, because 0 means "not given".
+5. Replace impossible heights (outside 120–220 cm) and weights (outside 30–200 kg) with empty cells. The model does not use these columns, but they should not mislead anyone.
+6. Store the date of birth as a real date (the raw table mixes text and Excel dates).
+
+This step only cleans the table. Matching the rows to the scan files is done by `build_subject_table` (code cell in section 1). The next cell contains the cleaning code; the cell after it runs it again on the raw table and shows the log.
+""")
 module("data/dataset/clean.py", "label cleaning")
 
 code(r'''
@@ -286,7 +305,19 @@ else:
     print("IXI.xls not found - skipping the re-run of the cleaning step")
 ''')
 
-md("### 2.2 Split\n\n" + docstring("src/brainage/split.py"))
+md(r"""
+### 2.2 Split
+
+We split the 561 subjects once, with a fixed seed (42):
+
+- 20 % (113 subjects) form the **test set**. We use it only once, at the very end (section 10).
+- The other 448 subjects (the development set) are divided into **5 cross-validation folds**. In each run the model trains on four folds (about 358 subjects) and is validated on the fifth (about 90).
+- The split is **stratified** by age group × sex × site, so every part has the same mix of ages, sexes and hospitals.
+
+Some age group × sex × site cells are too small to be spread over all parts (IOP has no men aged 50–59 and only one man over 70). For these cells we fall back to age group × sex, and if that is still too small, to the age group alone. IXI has only one scan per person, so no person can end up in two parts.
+
+The next cell contains the split code; the cell after it checks that the split can be reproduced exactly from the seed.
+""")
 module("src/brainage/split.py", "stratified split")
 
 code(r'''
@@ -297,7 +328,20 @@ print("Split reproduced exactly from seed", SEED)
 display(split_summary(subjects))
 ''')
 
-md("### 2.3 Preprocessing\n\n" + docstring("src/brainage/preprocess.py"))
+md(r"""
+### 2.3 Preprocessing
+
+The goal of the preprocessing is that every scan has the same orientation, position, voxel size, image size and intensity scale. Then the model has to look at the brain and cannot recognise the scanner from these technical details. Every step answers one finding from section 1:
+
+| Finding (section 1) | Preprocessing step |
+|---|---|
+| All scans are stored sagittally (PSR: the axes point to posterior, superior and right) | reorient to the standard orientation RAS (right, anterior, superior) |
+| IOP scans have 146 slices, the others 150 | resample to 2 mm voxels and put every scan into the same grid of 96 × 120 × 88 voxels |
+| Field of view and head tilt differ (HH shows more of the neck, tilt up to 14°) | rigid registration (only rotation and shift) to a template built from 45 training subjects. Rigid registration keeps the head size, which is a real cue for sex |
+| Raw intensities at IOP are about 7× higher | clip very bright outliers, then z-score with the voxels inside the head only (mean 0, SD 1); the air is set to the constant −3 |
+
+Every scan is preprocessed once and saved, so the training does not have to repeat it. The random augmentation is not part of this step; it runs during training (section 4). The next cell contains the preprocessing code, followed by a demo on three raw scans and a check of the result.
+""")
 module("src/brainage/preprocess.py", "preprocessing")
 
 code(r'''
@@ -349,10 +393,20 @@ print(f"Site recognisable from the intensity histogram: balanced accuracy {acc:.
 ''')
 
 md(r"""
-**Journal.** After preprocessing, all volumes have the same shape (96 × 120 × 88 at 2 mm), the same orientation and the same position. Inside the head the intensities have mean 0 and SD 1, and the air is always −3. So the size and the intensity scale don't show the hospital anymore. But the **contrast** of the scanner (3 T vs 1.5 T, different vendors) still does: a simple classifier can still tell the site from the intensity histogram. Preprocessing can't remove this. We deal with it through the site-stratified split, photometric augmentation and by checking the errors per site (section 10).
+**Journal.** After preprocessing, all volumes have the same shape (96 × 120 × 88 at 2 mm), the same orientation and the same position. Inside the head the intensities have mean 0 and SD 1, and the air is always −3. So the size and the intensity scale do not show the hospital anymore. But the **contrast** of the scanner (3 T vs 1.5 T, different vendors) still does: a simple classifier can still tell the site from the intensity histogram. Preprocessing cannot remove this. We deal with it through the site-stratified split, photometric augmentation and by checking the errors per site (section 10).
 """)
 
-md("### 2.4 Dataset, balanced sampler, age scaling\n\n" + docstring("src/brainage/dataset.py"))
+md(r"""
+### 2.4 Dataset, balanced sampler and age scaling
+
+This part connects the preprocessed scans to PyTorch:
+
+- The **dataset** reads one preprocessed volume and returns the image, the age and the sex. During training it also applies the augmentation.
+- The **balanced sampler** draws every age group × sex cell equally often in each epoch. So the small groups (e.g. people over 70, or the less common sex in an age group) are not under-represented. This is the regression version of class weights.
+- The **age scaler** standardises the age target with the mean and SD of the training folds only. If we also used the validation data for this, information from the validation data would leak into the training.
+
+The next cell contains the code; the cell after it shows how often each group is drawn in fold 0.
+""")
 module("src/brainage/dataset.py", "dataset and sampler")
 
 code(r'''
@@ -369,7 +423,26 @@ md(r"""
 
 # =========================================================================== 3. metrics
 
-md("## 3. Metrics\n\n" + docstring("src/brainage/metrics.py"))
+md(r"""
+## 3. Metrics
+
+We decided on the metrics before any training (grading point 3). In this notebook "y" means years.
+
+**Age (regression):**
+- **MAE** (mean absolute error) in years: on average, the prediction is this many years off.
+- **Age-group-balanced MAE:** the mean of the six MAEs per age group, so the small 70+ group counts as much as every other group. This is our **main metric**. A normal MAE can look good while a rare group is bad, in the same way as the accuracy for rare classes.
+- RMSE (punishes large errors more) and Pearson's r.
+- The mean error (predicted − true) per age group. It shows the typical pull toward the mean age: old people are predicted too young and young people too old.
+
+**Sex (binary classification, "female" is the positive class):**
+- **Sensitivity** = share of women recognised as women, **specificity** = share of men recognised as men. For us both mistakes are equally bad, so both should be high.
+- **Balanced accuracy** = mean of sensitivity and specificity. Unlike the normal accuracy, it does not look good just because one sex is more common (55 % women).
+- Accuracy, and the ROC-AUC, which does not depend on the 0.5 threshold.
+
+**Subgroups:** every metric is also reported per site, per sex and per age group.
+
+The next cell contains the metric code; the cell after it computes the trivial baselines.
+""")
 module("src/brainage/metrics.py", "metrics")
 
 code(r'''
@@ -393,7 +466,19 @@ md(r"""
 
 # ====================================================================== 4. augmentation
 
-md("## 4. Data augmentation\n\n" + docstring("src/brainage/augment.py"))
+md(r"""
+## 4. Data augmentation
+
+During training, every volume is changed randomly each time it is drawn (grading point 4). So the network sees slightly different images every epoch and memorises the training set less. We chose the transforms with three rules:
+
+- **The label must stay correct.** Age shows up as brain shrinkage and larger ventricles, so we do not use elastic deformation, which would fake or hide exactly that. Head size is a cue for sex, so scaling stays small (±5 %).
+- **Only realistic variation.** Geometric: the head lies a bit differently in the scanner → small rotations and shifts (the registration already removes most of it), and a left-right flip, because the brain is roughly symmetric and age and sex do not depend on the side. Photometric: other scanners give other contrast, smooth brightness gradients (bias field) and noise → gamma contrast, bias field, noise and blur. This also works against the scanner contrast that is still visible after preprocessing (section 2.3).
+- **Only during training.** Validation and test data are never augmented.
+
+One technical detail: in the preprocessed volumes the air is −3. The transforms work on a shifted copy where the air is 0, so that rotations fill the new corners with air and the bias field leaves the air dark. At the end the shift is undone.
+
+The next cell contains the augmentation code, followed by four random augmentations of one scan.
+""")
 module("src/brainage/augment.py", "augmentation")
 
 code(r'''
@@ -419,7 +504,22 @@ md(r"""
 
 # ============================================================================= 5. loss
 
-md("## 5. Loss function\n\n" + docstring("src/brainage/losses.py"))
+md(r"""
+## 5. Loss function
+
+Our network has two outputs, so the loss has two parts (grading point 5):
+
+| Task | Output | Activation | Loss |
+|---|---|---|---|
+| Age (regression) | 1 neuron | none (linear) | L1 (= MAE) |
+| Sex (2 classes) | 1 neuron (logit) | sigmoid, inside the loss | binary cross-entropy (`BCEWithLogitsLoss`) |
+
+- **L1 instead of MSE:** MSE squares the error, so an error of 4 years counts 16 times as much as an error of 1 year, and a few unusual subjects would pull the whole model. L1 also optimises our reported metric (MAE) directly.
+- **Logits into the loss:** `BCEWithLogitsLoss` applies the sigmoid itself, which is numerically more stable than applying it in the network.
+- The age target is standardised (section 2.4), so both parts of the loss have a similar size at the start. The weight `sex_weight` (0.5) balances them.
+
+The next cell contains the loss code, followed by a small example.
+""")
 module("src/brainage/losses.py", "loss")
 
 code(r'''
@@ -434,12 +534,21 @@ for name, age_pred, logit in [("perfect", ages, torch.tensor([8.0, -8.0])),
 ''')
 
 md(r"""
-**Journal.** Our loss is the sum of two parts: L1 for the age and binary cross-entropy (with logits) for the sex. We took L1 and not MSE because the MAE is our main metric, and because with MSE a few subjects with very large errors would have a big influence on the training. BCE is the standard loss for a binary class. We weight the sex part with 0.5, because sex is much easier to learn than age and we did not want it to dominate. The small example above shows that the loss behaves as expected: a perfect prediction gives almost 0, guessing the mean age is clearly worse, and being 10 years off with the wrong sex is the worst.
+**Journal.** Our loss is the sum of two parts: L1 for the age and binary cross-entropy (with logits) for the sex. We took L1 and not MSE because the MAE is our main metric, and because with MSE a few subjects with very large errors would have a big influence on the training. BCE is the standard loss for binary classification. We weight the sex part with 0.5, because sex is much easier to learn than age and we did not want it to dominate. The small example above shows that the loss behaves as expected: a perfect prediction gives almost 0, guessing the mean age is clearly worse, and being 10 years off with the wrong sex is the worst.
 """)
 
 # =========================================================================== 6 + 7 models
 
-md("## 6. Baseline: existing model and 7. Own model\n\n" + docstring("src/brainage/models.py"))
+md(r"""
+## 6. Baseline: existing model and 7. Own model
+
+Both networks have the same structure: a 3D backbone that turns the volume into features, and two small heads on top (age in years and the sex logit).
+
+- **Existing model (grading point 6):** MONAI's 3D ResNet-18 with weights from MedicalNet, which was pretrained on 23 3D medical datasets. The weights are downloaded automatically on first use.
+- **Own model (grading point 7):** a small CNN in the style of SFCN ("Simple Fully Convolutional Network", Peng et al., 2021), which was designed for brain age. It has five blocks of 3×3×3 convolution → BatchNorm → max-pooling → ReLU, then a 1×1×1 convolution, global average pooling and dropout. It has 2.95 M parameters, compared to 33 M for the ResNet-18.
+
+The next cell contains the code of both models; the cells after it count the parameters and show the output shape after every block.
+""")
 module("src/brainage/models.py", "models")
 
 code(r'''
@@ -461,36 +570,81 @@ for name, model in [("3D ResNet-18 (MedicalNet)", resnet18_age_sex()), ("Own mod
 md(r"""
 **Journal.** *Grading point 6 (existing model):* we use a 3D ResNet-18. It is an established architecture with skip connections, and there are MedicalNet weights that were pretrained on 23 3D medical datasets, so we can try transfer learning. The pretrained backbone gets a small learning rate (1e-4) and the new heads a bigger one (1e-3).
 
-*Grading point 7 (own model):* our own network is based on the idea of SFCN (Peng et al., 2021), a small network that was made for brain age. We built it ourselves in PyTorch: five blocks of 3×3×3 convolution → BatchNorm → max-pooling → ReLU, then a 1×1×1 convolution, global average pooling and dropout 0.5. Compared to the paper we changed a few things for our task: two heads (age and sex) instead of one, our input size of 96 × 120 × 88, and normal regression with L1 instead of the age bins the paper uses. The tables above show how the image gets smaller and the number of channels grows from block to block. With 2.9 M instead of 33 M parameters it should overfit less on only 448 training subjects. To check whether this size really fits our data, we also trained a version with half the channels and a version with one block less (section 9.2). Both models use the same heads, data and training, so the comparison in section 8 is fair.
+*Grading point 7 (own model):* our own network is based on the idea of SFCN (Peng et al., 2021), a small network that was made for brain age. We built it ourselves in PyTorch: five blocks of 3×3×3 convolution → BatchNorm → max-pooling → ReLU, then a 1×1×1 convolution, global average pooling and dropout 0.5. Compared to the paper we changed a few things for our task: two heads (age and sex) instead of one, our input size of 96 × 120 × 88, and normal regression with L1 instead of the age bins the paper uses. The tables above show how the image gets smaller and the number of channels grows from block to block. With 2.95 M instead of 33 M parameters it should overfit less on only about 358 training subjects per fold. To check whether this size really fits our data, we also trained a version with half the channels and a version with one block less (section 9.2). Both models use the same heads, data and training, so the comparison in section 8 is fair.
 """)
 
 # =========================================================================== training
 
-md("## Training\n\n" + docstring("src/brainage/train.py"))
+md(r"""
+## Training
+
+This part contains the code for training one cross-validation fold. In every epoch the model is trained with augmentation and the balanced sampler, then validated without augmentation. A clean training loop needs:
+
+- the five parts of a training step: reset the gradients, forward pass, loss, backward pass, optimiser step;
+- `model.train()` during training and `model.eval()` during validation (important because of BatchNorm and dropout);
+- early stopping on the validation metric, keeping the best checkpoint;
+- fixed seeds, and code that runs on any device;
+- mixed precision and gradient accumulation, because 3D volumes need a lot of GPU memory.
+
+Everything a run produces is saved in `runs/<name>/fold<k>/`:
+
+| File | Content |
+|---|---|
+| `config.json` | all settings of the run |
+| `history.csv` | one row per epoch: losses, metrics, learning rate, time |
+| `best.pt` | weights of the epoch with the lowest validation balanced MAE |
+| `last.pt` | the full state after the last epoch, to continue after a Colab disconnect |
+| `val_predictions.csv` | predictions of `best.pt` for the validation fold |
+
+The next cell only defines the training functions; the training itself starts after the experiment table below.
+""")
 module("src/brainage/train.py", "training loop")
-md("### Evaluation helpers\n\n" + docstring("src/brainage/evaluate.py"))
+md(r"""
+### Evaluation helpers
+
+These functions are used after training (sections 8 and 10):
+
+- `out_of_fold` collects the validation predictions of all five folds. So every one of the 448 development subjects is predicted exactly once, by a model that never saw it. This is the fair basis for comparing models and settings.
+- `fit_bias_correction`: brain-age models pull their predictions toward the mean age (old people too young, young people too old). A linear correction, fitted only on the out-of-fold predictions and never on the test set, removes this systematic part: if predicted = a · true + b, then corrected = (predicted − b) / a.
+- `predict_test` averages the five fold models on the test set (ages averaged, sex probabilities averaged). It is run only once, at the very end.
+""")
 module("src/brainage/evaluate.py", "evaluation")
-md("### Analysis helpers (used in sections 8, 10 and 11)\n\n" + docstring("src/brainage/analysis.py"))
+md(r"""
+### Analysis helpers (used in sections 8, 10 and 11)
+
+These functions are used for the error analysis (grading point 10) and for Grad-CAM (section 11). They work on any table with one row per subject (out-of-fold or test predictions):
+
+| Function | What it does |
+|---|---|
+| `with_errors` | adds the signed and absolute age error and the predicted sex |
+| `worst_cases` | the largest age errors, so we can look at these scans |
+| `error_by` | mean error and MAE per group. A positive mean error in the young groups and a negative one in the old groups is the pull toward the mean age |
+| `site_check` | mean error per site *within* each age group. If one scanner were predicted younger at the same true age, the model would use the scanner as a shortcut |
+| `sex_mistakes` | the subjects whose sex was predicted wrong |
+| `head_volume`, `size_baseline` | how well does head size alone predict the sex? If size alone is almost as good as the CNN, the CNN probably also mostly uses the size |
+| `paired_comparison` | are two models really different, or is it chance? Both predicted the same subjects, so we compare their errors subject by subject (Wilcoxon test and bootstrap) |
+| `gradcam` | Grad-CAM map for the age or the sex output (section 11) |
+""")
 module("src/brainage/analysis.py", "error analysis, model comparison and Grad-CAM")
 
 md(r"""
-### Experiments and roles
+### Experiments
 
-| Run | Who | Folds | What it answers |
-|---|---|---|---|
-| `F1_resnet18_medicalnet` | A | 0–4 | final ResNet-18 with MedicalNet weights (grading points 6, 8) |
-| `F2_sfcn` | B | 0–4 | final own model (grading points 7, 8) |
-| `P0_resnet18_medicalnet` | C | 0 | reference for the parameter studies (40 epochs) |
-| `P1_resnet18_scratch` | C | 0 | transfer learning: does pretraining help? |
-| `P2_lr_low` | C | 0 | learning rate: heads 3e-4, backbone 3e-5 |
-| `P3_no_augmentation` | C | 0 | augmentation: what happens without it? |
-| `P4_seed43` | C | 0 | P0 with another seed: how much do results move by chance? |
-| `P5_batch4` | D | 0 | batch size 4 instead of 8 |
-| `P6_batch16` | D | 0 | batch size 16 instead of 8 |
-| `S1_sfcn_half_width` | D | 0 | own model with half the channels (0.7 M parameters) |
-| `S2_sfcn_4_blocks` | D | 0 | own model with one block less (1.2 M parameters) |
+| Run | Folds | What it answers |
+|---|---|---|
+| `F1_resnet18_medicalnet` | 0–4 | final ResNet-18 with MedicalNet weights (grading points 6, 8) |
+| `F2_sfcn` | 0–4 | final own model (grading points 7, 8) |
+| `P0_resnet18_medicalnet` | 0 | reference for the parameter studies (40 epochs) |
+| `P1_resnet18_scratch` | 0 | transfer learning: does pretraining help? |
+| `P2_lr_low` | 0 | learning rate: heads 3e-4, backbone 3e-5 |
+| `P3_no_augmentation` | 0 | augmentation: what happens without it? |
+| `P4_seed43` | 0 | P0 with another seed: how much do results move by chance? |
+| `P5_batch4` | 0 | batch size 4 instead of 8 |
+| `P6_batch16` | 0 | batch size 16 instead of 8 |
+| `S1_sfcn_half_width` | 0 | own model with half the channels (0.7 M parameters) |
+| `S2_sfcn_4_blocks` | 0 | own model with one block less (1.2 M parameters) |
 
-The same for all runs: AdamW (weight decay 1e-4), 5 warm-up epochs and then cosine decay, batch size 8 (except P5 and P6), mixed precision, loss L1(age) + 0.5 × BCE(sex), balanced sampling and seed 42. Early stopping: we stop after 25 epochs without improvement of the validation balanced MAE, but never before epoch 30 (for the 40-epoch studies: 15 and 15). Networks trained from scratch use learning rate 3e-4, because in our first test runs 1e-3 made the BatchNorm results in evaluation mode unstable. The S runs use the same settings as `F2_sfcn`, so we can compare them with fold 0 of `F2_sfcn`.
+The same for all runs: AdamW (weight decay 1e-4), 5 warm-up epochs and then cosine decay, batch size 8 (except P5 and P6), mixed precision, loss L1(age) + 0.5 × BCE(sex), balanced sampling and seed 42. Early stopping: we stop after 25 epochs without improvement of the validation balanced MAE, but never before epoch 30 (for the 40-epoch studies: 15 and 15). Networks trained from scratch use learning rate 3e-4, because in our first test runs 1e-3 made the BatchNorm results in evaluation mode unstable. The S runs use the same settings as `F2_sfcn`, so we can compare them with fold 0 of `F2_sfcn`. We trained the final ResNet-18 runs on a free Colab T4 and all other runs on a Colab Pro A100 (the epoch times in section 9 are from the A100).
 """)
 
 code(r'''
@@ -655,7 +809,7 @@ md(r"""
 - Both models are much better than the trivial baselines (15.0 y and 50 %). The SFCN has 63 % less error than always guessing the mean age.
 - **Sex:** with the SFCN only 7 of 448 subjects get the wrong sex: 1 of 248 women and 6 of 200 men (confusion matrix above). So the model makes more mistakes with men than with women, but both values are high. We look at these 7 cases in section 10.
 - **Is the SFCN really better or was it luck?** Both models predict the same 448 subjects, so we can compare them pair by pair. The SFCN is 1.04 y better in balanced MAE, the bootstrap 95 % interval is 0.61 to 1.46 y (it does not include 0), the SFCN is closer to the true age for 60 % of the subjects, and the Wilcoxon test gives p = 5·10⁻⁷. So the difference is not just chance.
-- **Learning curves:** in the first ~35 epochs the validation error jumps a lot (single epochs up to 24 y for the ResNet and 45 y for the SFCN). We think this comes from the BatchNorm statistics with small batches (8) and a high learning rate. When the cosine schedule lowers the learning rate, the curves become calm. Training and validation loss end at about the same level (0.4–0.5), so we don't see overfitting in 60 epochs. The best epochs are in the last third, so a bit longer training might still help.
+- **Learning curves:** in the first ~35 epochs the validation error jumps a lot (single epochs up to 24 y for the ResNet and 45 y for the SFCN). We think this comes from the BatchNorm statistics with small batches (8) and a high learning rate. When the cosine schedule lowers the learning rate, the curves become calm. Training and validation loss end at about the same level (0.4–0.5), so we do not see overfitting in 60 epochs. The best epochs are in the last third, so a bit longer training might still help.
 - **Our choice: SFCN.** It has the lower out-of-fold balanced MAE (this was our rule before training) and it needs 11× fewer parameters. Transfer learning from MedicalNet did not help in our case (see P1 in section 9).
 """)
 
@@ -666,7 +820,7 @@ md(r"""
 
 ### 9.1 Training parameters (ResNet-18)
 
-We always change only one thing compared to the reference run `P0` (same fold, same 40 epochs, same seed). `P4_seed43` has exactly the same settings as `P0`, only another seed. So the difference between `P0` and `P4` shows how much the result changes just by chance. We call this the **noise floor**: if a change is smaller than that, we can't say that it really has an effect.
+We always change only one thing compared to the reference run `P0` (same fold, same 40 epochs, same seed). `P4_seed43` has exactly the same settings as `P0`, only another seed. So the difference between `P0` and `P4` shows how much the result changes just by chance. We call this the **noise floor**: if a change is smaller than that, we cannot say that it really has an effect.
 """)
 
 code(r'''
@@ -702,14 +856,14 @@ md(r"""
 
 | Run | What we changed | Balanced MAE vs P0 | What we learn |
 |---|---|---|---|
-| P1 | no pretraining (from scratch) | −0.35 y | a bit better than with MedicalNet weights. The pretrained features (from segmentation tasks) don't help for age with our 448 subjects |
+| P1 | no pretraining (from scratch) | −0.35 y | a bit better than with MedicalNet weights. The pretrained features (from segmentation tasks) do not help for age with only about 358 training subjects per fold |
 | P2 | learning rates divided by 3 | −0.08 y | inside the noise floor, so the learning rate was not a problem |
 | P3 | no augmentation | +0.50 y | clearly worse. The best epoch is already epoch 9 and early stopping ends the run at epoch 25: without augmentation the network overfits very fast |
 | P4 | only another seed (43) | −0.20 y | this is our **noise floor**: differences smaller than ~0.2 y can be pure chance |
 | P5 | batch size 4 | +0.15 y | inside the noise floor |
 | P6 | batch size 16 | +0.08 y | inside the noise floor |
 
-The most important result is P3: augmentation is the setting that matters most. Batch size (4, 8 or 16) and a smaller learning rate make no real difference. In the pre-flight check, batch 5 was unstable, but with the warm-up and the cosine schedule even batch 4 trains fine. Batch 16 was a bit faster per epoch on the A100 (12.3 s vs 13.3 s for batch 4).
+The most important result is P3: augmentation is the setting that matters most. Batch size (4, 8 or 16) and a smaller learning rate make no real difference. With the warm-up and the cosine schedule even batch 4 trains fine. Batch 16 was a bit faster per epoch on the A100 (12.3 s vs 13.3 s for batch 4).
 
 Limitation: every setting was trained only once on one fold, and our noise floor comes from only one pair of runs. So it is only a rough estimate.
 """)
@@ -717,7 +871,7 @@ Limitation: every setting was trained only once on one fold, and our noise floor
 md(r"""
 ### 9.2 Design of our own model (width and depth)
 
-Is our own model too big, too small or about right for 448 training subjects? We trained two smaller versions on fold 0 with exactly the same settings as `F2_sfcn` (60 epochs, seed 42) and compare them with fold 0 of `F2_sfcn`.
+Is our own model too big, too small or about right for about 358 training subjects per fold? We trained two smaller versions on fold 0 with exactly the same settings as `F2_sfcn` (60 epochs, seed 42) and compare them with fold 0 of `F2_sfcn`.
 """)
 
 code(r'''
@@ -874,9 +1028,9 @@ else:
 md(r"""
 **Journal – error analysis** (out-of-fold predictions of the SFCN, 448 subjects; test set at the end)
 
-- **Pull toward the mean age:** young people are predicted too old (mean error +4.7 y for 20–29) and old people too young (−4.2 y for 70+). This is a known problem in brain age models. The bias correction (slope 0.84, intercept 8.3, fitted only on out-of-fold data) removes this on the test set (20–29: −0.2 y, 70+: +0.3 y), but the test balanced MAE goes up from 5.08 to 5.58 y. The reason is that the correction also makes the random error 19 % bigger. That's why we report the raw result as our main result.
-- **Sites:** MAE Guys 5.39 y, HH 5.70 y, IOP 5.32 y, mean error −0.0 / +1.4 / +0.2 y. Inside the age groups, the differences between the sites change sign (e.g. IOP −7.7 y at 60–69 but +0.8 y at 30–39), and the groups are small (only 55 IOP subjects). So we don't see a systematic scanner effect and no sign of a site shortcut.
-- **Largest age errors (17–24 y):** 8 of the 10 are young adults (20–41 y) who are predicted 17–24 years too old, 7 of the 10 are women, and they come from all three sites. We don't know if these brains really look older or if the scans have a quality problem. At the start we checked that every ID belongs to the right image and looked at the scans in ITK-SNAP for the image quality, so a mix-up of labels is unlikely. To know if these brains really look older, we would have to look at these particular scans again in detail.
+- **Pull toward the mean age:** young people are predicted too old (mean error +4.7 y for 20–29) and old people too young (−4.2 y for 70+). This is a known problem in brain age models. The bias correction (slope 0.84, intercept 8.3, fitted only on out-of-fold data) removes this on the test set (20–29: −0.2 y, 70+: +0.3 y), but the test balanced MAE goes up from 5.08 to 5.58 y. The reason is that the correction also makes the random error 19 % bigger. This is why we report the raw result as our main result.
+- **Sites:** MAE Guys 5.39 y, HH 5.70 y, IOP 5.32 y, mean error 0.0 / +1.4 / +0.2 y. Inside the age groups, the differences between the sites change sign (e.g. IOP −7.7 y at 60–69 but +0.8 y at 30–39), and the groups are small (only 55 IOP subjects). So we do not see a systematic scanner effect and no sign of a site shortcut.
+- **Largest age errors (17–24 y):** 8 of the 10 are young adults (20–41 y) who are predicted 17–24 years too old, 7 of the 10 are women, and they come from all three sites. We do not know if these brains really look older or if the scans have a quality problem. At the start we checked that every ID belongs to the right image and looked at the scans in ITK-SNAP for the image quality, so a mix-up of labels is unlikely. To find out, we would have to look at these particular scans again in detail.
 - **Wrong sex (7 of 448):** 6 men predicted as women and 1 woman predicted as man. All 7 are close to the decision line (confidence 50–64 %), so the model was not sure. The men that were predicted as women all have a small head for a man (3.17–3.55 L, the male mean is 3.61 L), and the woman predicted as man (IXI370) has the biggest head of all women (3.85 L). So the head size clearly plays a role in the mistakes.
 - **Does the CNN only measure head size?** Only head volume in a logistic regression already gives 88 % balanced accuracy (sensitivity 91 %, specificity 84 %, AUC 0.95). So head size is a strong hint, and this is why we used rigid and not affine registration. But the CNN reaches 98 % and AUC 1.00, so it must use more than only the size.
 - **Test set** (evaluated once, average of the 5 fold models): balanced MAE 5.08 y, MAE 4.95 y, RMSE 6.49 y, r 0.92, sex balanced accuracy 99 % (sensitivity 100 %, specificity 98 %), AUC 1.00. Only one test subject got the wrong sex: IXI278, a 20-year-old man from HH, with exactly 50 % probability. The test result is a bit better than out-of-fold (5.54 y), which makes sense because averaging five models reduces the error. Per site: Guys 4.45 y, HH 5.46 y, IOP 6.10 y (only 13 subjects).
@@ -887,7 +1041,7 @@ md(r"""
 md(r"""
 ## 11. Bonus: explainability with Grad-CAM
 
-Which regions does the network use? Grad-CAM weights the feature maps of the last useful convolutional block by their gradient with respect to one output (MONAI `GradCAM`). For **age** the map shows the regions that push the predicted age up, for **sex** the regions that push the prediction towards "female". We show it for a young man and an old woman from the validation set of fold 0, with the fold-0 model of the best run. All slices use the same colour scale from 0 to 1, where 1 is the most important region. We scale the map ourselves: MONAI's default scaling does it the other way round (largest value → 0, smallest → 1), see the journal below.
+Which regions does the network use? Grad-CAM takes the feature maps of one convolutional block, weights them by their gradient with respect to one output and scales the result up to the size of the volume (MONAI `GradCAM`). We use the output of block 4 (6 × 7 × 5 voxels). The output of block 5 (3 × 3 × 2 voxels) would be too coarse to show anything. For **age** the map shows the regions that push the predicted age up, for **sex** the regions that push the prediction toward "female". We show it for a young man and an old woman from the validation set of fold 0, with the fold-0 model of the best run. All slices use the same colour scale from 0 to 1, where 1 is the most important region. We scale the map ourselves: MONAI's default scaling does it the other way round (largest value → 0, smallest → 1), see the journal below.
 """)
 
 code(r'''
@@ -917,7 +1071,7 @@ if BEST:
 md(r"""
 **Journal – Grad-CAM**
 
-- **Scaling (found by our teammate):** in our first version the maps were upside down. MONAI's `GradCAM` scales the map by default with `ScaleIntensity(minv=1.0, maxv=0.0)`, so the largest value becomes 0 and the smallest 1. With the jet colour map, blue was the most important region and red the least important one, and we read the maps the wrong way round. Now we switch MONAI's scaling off and scale the map ourselves (0 = not important, 1 = most important). The maps below are the corrected ones.
+- **Scaling:** in our first version the maps were upside down. We noticed that MONAI's `GradCAM` scales the map by default with `ScaleIntensity(minv=1.0, maxv=0.0)`, so the largest value becomes 0 and the smallest 1. With the jet colour map, blue was the most important region and red the least important one, and we read the maps the wrong way round. Now we switch MONAI's scaling off and scale the map ourselves (0 = not important, 1 = most important). The maps above are the corrected ones.
 - **Age:** for both subjects the map is close to 0 in most of the brain and has one clear hot spot that lies *outside* the brain: at the skull base / upper neck behind the throat for the 25-year-old man, and in the face behind the nose and eyes for the 76-year-old woman. For the woman there are also weaker spots in the temporal lobe and at the top of the head. Bone, sinuses and soft tissue also change with age, so these regions really contain age information, but they are not "brain age". So we cannot say from Grad-CAM that the model uses only the brain, and part of the prediction may come from tissue around the brain. Because we scale every map to its own maximum, a weaker but broad signal over the whole brain can still be there; it is just much smaller than the hot spot.
 - **Sex:** the brain itself is the lowest part of the map (blue). The higher values lie at the outline of the head (skin and skull), at the back of the head, in the face and in the corners of the image around the head. At this resolution this means the model looks at where the head ends, so at the size and shape of the head. This fits section 10: head size alone already gives 88 % balanced accuracy. So for the sex the model probably uses head size and shape much more than the brain tissue.
 - **Limitations:** the maps are very coarse (block 4 has only 6 × 7 × 5 voxels), we only show two subjects from one fold, and Grad-CAM shows where the gradient is large, not why. To check if the model really needs the tissue outside the brain, we would train on skull-stripped scans and compare the MAE, or use occlusion maps.
