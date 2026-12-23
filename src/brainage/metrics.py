@@ -1,6 +1,6 @@
 """Evaluation metrics (grading point 3), decided before any training.
 
-Age (regression, W03):
+Age (regression):
 * MAE in years - "on average off by X years"; the main number.
 * Age-group-balanced MAE - mean of the six per-group MAEs, so 70+ counts as much
   as 60-69 (the regression counterpart of "accuracy is misleading for rare classes").
@@ -8,7 +8,7 @@ Age (regression, W03):
 * Mean error (predicted - true) per age group: shows the pull toward the mean age
   (old subjects predicted too young, young ones too old).
 
-Sex (binary classification, W03), "female" is the positive class:
+Sex (binary classification), "female" is the positive class:
 * Sensitivity = share of women recognised as women, specificity = share of men
   recognised as men. For our goal both mistakes are equally bad (no sex is more
   important), so we want both to be high and not just one of them.
@@ -16,7 +16,7 @@ Sex (binary classification, W03), "female" is the positive class:
   does not look good just because one sex is more common (55 % women).
 * Accuracy, and ROC-AUC, which does not depend on the 0.5 threshold.
 
-Fairness / subgroups (W07, "inklusives Testen und Berichten"):
+Fairness / subgroups:
 * Every metric is also reported per site, per sex and per age group.
 
 Expected input: one row per subject with columns

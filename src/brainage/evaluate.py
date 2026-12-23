@@ -8,8 +8,7 @@
   out-of-fold predictions only (never on the test set) removes this systematic part:
   predicted = a * true + b  ->  corrected = (predicted - b) / a.
 * ``predict_test`` - ensemble of the five fold models on the test set: age averaged,
-  sex probabilities averaged. Run this ONCE, at the very end (W03: "Testset genau
-  einmal am Schluss").
+  sex probabilities averaged. Run this ONCE, at the very end.
 """
 
 from __future__ import annotations

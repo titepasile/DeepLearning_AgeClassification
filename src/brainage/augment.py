@@ -1,19 +1,19 @@
 """Random data augmentation for training (grading point 4).
 
-Rules from the lecture (W04) and how they apply here:
+Our rules for augmentation and how they apply here:
 
-* "Das Label muss korrekt bleiben": nothing may change what the label depends on.
+* The label must stay correct: nothing may change what the label depends on.
   Age shows up as brain shrinkage and larger ventricles, so there is no elastic
   deformation (it would fake or hide exactly that). Head size is a cue for sex, so
   scaling stays small (+-5 %).
-* "Anwendungsspezifisch denken": realistic variation between scans is
+* Think about the application: realistic variation between scans is
   - geometric: the head lies slightly differently in the scanner -> small rotation
     and shift (registration already removes most of it); left-right flip, because
     the brain is roughly symmetric and age/sex do not depend on the side;
   - photometric: other scanners give other contrast, smooth brightness gradients
     (bias field) and noise -> gamma contrast, bias field, noise, blur. This also
     works against the scanner-contrast shortcut found in notebook 02.
-* "Nur im Training": validation and test data go through no random transform.
+* Only during training: validation and test data go through no random transform.
 
 The cached volumes are z-scored with air at -3 (see preprocess.py). The transforms
 run on a shifted copy where air is 0, so rotations pad with air and the

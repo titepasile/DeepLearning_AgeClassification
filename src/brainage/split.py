@@ -3,7 +3,7 @@
 * 20 % of the subjects form a fixed test set, opened only once at the end.
 * The rest is divided into 5 cross-validation folds.
 * Stratified by age group x sex x site, so every split has the same age, sex and
-  scanner mix (W03: "Stratifizieren", rubric: "Untergruppen berücksichtigen").
+  scanner mix.
 
 Some age x sex x site cells are too small to be spread over the splits (IOP has
 no men aged 50-59 and only 1 man aged 70+). Such cells fall back to the coarser

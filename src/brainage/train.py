@@ -1,7 +1,7 @@
 """Training loop for one cross-validation fold.
 
 Per epoch: train with augmentation and the balanced sampler, validate without
-augmentation, log, save checkpoints. What the lecture asks for (W03/W04):
+augmentation, log, save checkpoints. What a clean training loop needs:
 
 * the five lines of a training step (zero_grad, forward, loss, backward, step);
 * ``model.train()`` / ``model.eval()`` switched correctly;
@@ -50,7 +50,7 @@ class TrainConfig:
     batch_size: int = 8
     grad_accum: int = 1  # effective batch = batch_size * grad_accum
     lr: float = 1e-3  # heads, or the whole network when it is trained from scratch
-    backbone_lr: float = 1e-4  # pretrained backbone (W06: smaller rate for pretrained layers)
+    backbone_lr: float = 1e-4  # pretrained backbone (smaller rate for pretrained layers)
     weight_decay: float = 1e-4
     warmup_epochs: int = 5
     sex_weight: float = 0.5

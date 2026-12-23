@@ -1,6 +1,6 @@
 """Loss for the two-headed network (grading point 5).
 
-The W03 table, row by row:
+Output, activation and loss per task:
 
 | Task             | Output   | Activation              | Loss           |
 | Age (regression) | 1 neuron | none (linear)           | L1 (= MAE)     |
@@ -9,7 +9,7 @@ The W03 table, row by row:
 * L1 instead of MSE: MSE squares the error, so one error of 4 years counts 16 times
   as much as an error of 1 year, and a few unusual subjects would pull the whole
   model. L1 also optimises the reported metric (MAE) directly.
-* Logits, not probabilities, go into the loss (W04): BCEWithLogitsLoss applies the
+* Logits, not probabilities, go into the loss: BCEWithLogitsLoss applies the
   sigmoid internally in a numerically stable way.
 * Age is standardised (see dataset.AgeScaler), so both loss terms have a similar size
   at the start; ``sex_weight`` balances them.

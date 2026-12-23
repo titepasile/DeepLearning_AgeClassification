@@ -1,12 +1,12 @@
-"""PyTorch Dataset, balanced sampler and age scaling (W04: "Dataset -> DataLoader").
+"""PyTorch Dataset, balanced sampler and age scaling.
 
 * ``BrainAgeDataset`` reads the cached, preprocessed volumes and returns image,
   age and sex. Augmentation is passed in for training only.
 * ``balanced_sampler`` draws every age group x sex cell equally often, so the
   70+ group and the minority sex of each age group are not under-represented
-  (the regression version of class weights, W03).
+  (the regression version of class weights).
 * ``AgeScaler`` standardises the age target with the mean/SD of the training
-  fold only (W05: statistics only from the training data, otherwise leakage).
+  fold only (statistics only from the training data, otherwise leakage).
 """
 
 from __future__ import annotations
