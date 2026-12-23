@@ -6,6 +6,9 @@ copied as it is), so notebook and repository cannot drift apart. Re-run this scr
 after changing a module:
 
     python scripts/build_handin_notebook.py
+
+Note: the notebook is written without outputs. The handed-in version with outputs
+was downloaded from Colab after a run with ROLE = "NONE"; rebuilding overwrites it.
 """
 
 from __future__ import annotations

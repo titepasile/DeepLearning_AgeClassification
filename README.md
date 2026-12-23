@@ -4,7 +4,13 @@ Vorhersage von **Alter** (Regression) und **Geschlecht** (binäre Klassifikation
 
 **Team:** Vanessa, Melissa und Elisa
 
-**Stand (22.12.2026):** Das Projekt ist fertig. Alle Modelle sind trainiert, das Testset wurde einmal ausgewertet, und das Abgabe-Notebook `notebooks/BrainAge_Handin.ipynb` enthält den ganzen Code und unser Experimentierjournal zu allen 11 Punkten des Bewertungsrasters. Die wichtigsten Ergebnisse stehen unten unter [Ergebnisse](#ergebnisse).
+## Abgabe
+
+**Abgabe-Notebook:** [`notebooks/BrainAge_Handin.ipynb`](notebooks/BrainAge_Handin.ipynb) [![In Colab öffnen](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/titepasile/DeepLearning_AgeClassification/blob/main/notebooks/BrainAge_Handin.ipynb)
+
+Das Notebook enthält den ganzen Code, alle Outputs und Plots und unser Experimentierjournal zu allen 11 Punkten des Bewertungsrasters. Es kann direkt auf GitHub oder in Colab gelesen werden, ohne etwas auszuführen. Alle Modelle sind trainiert, und das Testset wurde einmal ausgewertet. Die wichtigsten Ergebnisse stehen unten unter [Ergebnisse](#ergebnisse).
+
+Die Notebooks `01`–`04` sind unsere Vorarbeit (Datenanalyse, Vorverarbeitung, Augmentation/Metriken/Loss und das erste Trainings-Notebook). Ihr Inhalt ist im Abgabe-Notebook zusammengefasst.
 
 ---
 
@@ -213,7 +219,7 @@ DeepLearning_AgeClassification/
 │   ├── 02_preprocessing_and_split.ipynb      Bewertungspunkt 2
 │   ├── 03_augmentation_metrics_loss.ipynb    Bewertungspunkte 3–7, Pre-flight
 │   ├── 04_train_colab.ipynb                  Training in Colab, Lernkurven, Out-of-Fold, Test
-│   └── BrainAge_Handin.ipynb                 Abgabe: alles in einem Notebook (Code + Journal, Punkte 1–11)
+│   └── BrainAge_Handin.ipynb                 Abgabe: alles in einem Notebook (Code, Outputs, Journal, Punkte 1–11)
 ├── reports/figures/              alle Abbildungen der Notebooks (PNG)
 ├── runs/                         Checkpoints und Verläufe der Trainingsläufe (nicht im Repo)
 ├── scripts/
@@ -274,7 +280,7 @@ Alle Felder von `TrainConfig` sind als Optionen verfügbar (z. B. `--model sfcn`
 
 Ein eigenständiges Colab-Notebook mit dem gesamten Code (aus den Modulen in `src/brainage/` übernommen, kein Repo-Klon und kein Token nötig) und dem Experimentierjournal, gegliedert nach den 11 Bewertungspunkten.
 
-1. `brainage_cache.zip` (von `scripts/pack_cache.py`) in den geteilten Drive-Ordner legen; alle Teammitglieder setzen eine Verknüpfung in «Meine Ablage».
+1. `brainage_cache.zip` (von `scripts/pack_cache.py`) in einen Drive-Ordner legen und `DRIVE_DIR` in der ersten Zelle darauf setzen (bei einem geteilten Ordner eine Verknüpfung in «Meine Ablage» anlegen).
 2. Notebook in Colab mit GPU öffnen (T4 reicht, A100 ist schneller), in der ersten Zelle `ROLE` setzen und alles ausführen:
    - `A`: ResNet-18 mit MedicalNet, 5 Folds (Punkte 6 + 8)
    - `B`: eigenes SFCN-artiges Modell, 5 Folds (Punkte 7 + 8)
@@ -283,7 +289,7 @@ Ein eigenständiges Colab-Notebook mit dem gesamten Code (aus den Modulen in `sr
    - `NONE`: nichts trainieren, nur die Auswertung zeigen
 3. Alle Läufe landen im gemeinsamen `runs/`-Ordner; die Abschnitte 8–11 werten alles aus, was dort liegt. `RUN_TEST = True` genau einmal am Schluss.
 
-Nach Änderungen an einem Modul: `python scripts/build_handin_notebook.py` baut das Notebook neu.
+Nach Änderungen an einem Modul: `python scripts/build_handin_notebook.py` baut das Notebook neu. **Achtung:** Das Skript schreibt das Notebook ohne Outputs. Die abgegebene Version mit Outputs stammt aus Colab (nach einem Lauf mit `ROLE = "NONE"` heruntergeladen).
 
 ### Google Colab
 
@@ -293,7 +299,7 @@ Alle Notebooks erkennen Colab automatisch, binden Google Drive ein und installie
 2. `notebooks/04_train_colab.ipynb` mit GPU-Laufzeit (T4) öffnen, im ersten Block `RUN_NAME`, `FOLDS`, `CONFIG` und `DRIVE_DIR` setzen, alle Zellen ausführen.
 3. Das Notebook entpackt den Cache auf die schnelle lokale Platte (`/content/data`) und schreibt die Checkpoints ins Drive (`runs/`). Nach einem Abbruch dieselbe Zelle erneut starten.
 
-Das Repo ist privat: Zum Klonen in Colab braucht es ein GitHub-Token, alternativ den Code als ZIP ins Drive legen. MedicalNet-Gewichte lädt MONAI beim ersten Lauf von Hugging Face.
+Das Repo ist öffentlich und kann ohne Token geklont werden. MedicalNet-Gewichte lädt MONAI beim ersten Lauf von Hugging Face.
 
 ### Externe Tools
 
